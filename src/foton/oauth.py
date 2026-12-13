@@ -71,6 +71,7 @@ class FotonOAuth:
                 client_info.client_id,
                 client_info.client_name or client_info.client_id,
                 [str(u) for u in client_info.redirect_uris or []],
+                cadastro="automatico",
             )
         except ValueError as e:
             raise RegistrationError("invalid_redirect_uri", str(e)) from e

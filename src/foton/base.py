@@ -273,6 +273,9 @@ class Base:
                 CREATE INDEX IF NOT EXISTS auditoria_quando ON auditoria(quando);
                 """
             )
+            cols_k = {r[1] for r in db.execute("PRAGMA table_info(oauth_clientes)")}
+            if "cadastro" not in cols_k:
+                db.execute("ALTER TABLE oauth_clientes ADD COLUMN cadastro TEXT NOT NULL DEFAULT 'admin'")
 
             modelo = self._meta("modelo")
             if modelo is not None and modelo != self.embedder.nome:
@@ -752,7 +755,11 @@ class Base:
     # ------------------------------------------------------------------ OAuth
     # A lógica do protocolo fica em oauth.py; aqui só o armazenamento.
 
-    def salvar_oauth_cliente(self, client_id: str, nome: str, redirect_uris: list[str], ativo: bool = True) -> None:
+    def salvar_oauth_cliente(self, client_id: str, nome: str, redirect_uris: list[str], ativo: bool = True,
+                             cadastro: str = "admin") -> None:
+        """cadastro: "admin" (cadastrado por um admin) ou "automatico" (registro dinâmico, RFC 7591)."""
+        if cadastro not in ("admin", "automatico"):
+            raise ValueError("cadastro deve ser admin ou automatico")
         client_id = client_id.strip()
         if not re.fullmatch(r"[\w.\-]{3,80}", client_id):
             raise ValueError("client_id: 3 a 80 letras, números, ponto, hífen ou _")
@@ -764,17 +771,18 @@ class Base:
                 raise ValueError(f"redirect_uri deve ser HTTPS ou loopback: {u}")
         with self._lock_escrita, self._escrita as db:
             db.execute(
-                "INSERT INTO oauth_clientes(client_id, nome, redirect_uris, ativo, criado_em) VALUES (?,?,?,?,?) "
+                "INSERT INTO oauth_clientes(client_id, nome, redirect_uris, ativo, criado_em, cadastro) "
+                "VALUES (?,?,?,?,?,?) "
                 "ON CONFLICT(client_id) DO UPDATE SET nome=excluded.nome, redirect_uris=excluded.redirect_uris, "
-                "ativo=excluded.ativo",
-                (client_id, nome.strip() or client_id, json.dumps(uris), 1 if ativo else 0, _agora()),
+                "ativo=excluded.ativo, cadastro=excluded.cadastro",
+                (client_id, nome.strip() or client_id, json.dumps(uris), 1 if ativo else 0, _agora(), cadastro),
             )
 
     def oauth_cliente(self, client_id: str) -> dict | None:
         r = next(iter(self._ler("SELECT * FROM oauth_clientes WHERE client_id=?", (client_id,))), None)
         return None if not r else {"client_id": r["client_id"], "nome": r["nome"],
                                    "redirect_uris": json.loads(r["redirect_uris"]), "ativo": bool(r["ativo"]),
-                                   "criado_em": r["criado_em"]}
+                                   "criado_em": r["criado_em"], "cadastro": r["cadastro"]}
 
     def oauth_clientes(self) -> list[dict]:
         return [self.oauth_cliente(r["client_id"]) for r in self._ler("SELECT client_id FROM oauth_clientes ORDER BY client_id")]
@@ -804,14 +812,15 @@ class Base:
     def oauth_pedido(self, pedido_id: str) -> dict | None:
         """Pedido de autorização pendente, para a tela de consentimento."""
         r = next(iter(self._ler(
-            "SELECT p.*, c.nome AS cliente_nome FROM oauth_pedidos p JOIN oauth_clientes c ON c.client_id=p.client_id "
+            "SELECT p.*, c.nome AS cliente_nome, c.cadastro AS cadastro FROM oauth_pedidos p JOIN oauth_clientes c ON c.client_id=p.client_id "
             "WHERE p.id=? AND p.expira_em > ? AND c.ativo=1", (pedido_id or "", _agora()))), None)
         if not r:
             return None
         params = json.loads(r["params"])
         return {"id": r["id"], "client_id": r["client_id"], "cliente_nome": r["cliente_nome"],
                 "escopos": params.get("scopes") or [], "redirect_uri": params["redirect_uri"],
-                "resource": params.get("resource"), "expira_em": r["expira_em"], "_params": params}
+                "resource": params.get("resource"), "cadastro": r["cadastro"],
+                "expira_em": r["expira_em"], "_params": params}
 
     def oauth_decidir(self, pedido_id: str, email: str, aprovar: bool) -> str:
         """Fecha o pedido. Devolve a URL de retorno ao cliente: com `code` se aprovado,
