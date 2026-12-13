@@ -35,8 +35,8 @@ comercial, diretoria...        <- cofres futuros
 ```
 
 Por enquanto o cofre Administrativo tem só os setores **Financeiro** e
-**Fiscal**. As atribuições acima são uma sugestão tirada do levantamento de
-processos e ainda precisam ser confirmadas; cada setor tem um `_LEIA-ME.md`
+**Fiscal**. As atribuições acima foram tiradas do levantamento de processos e
+confirmadas (13/dez); cada setor tem um `_LEIA-ME.md`
 em `conhecimento/` com essa lista.
 
 Cada bot só enxerga os cofres liberados no seu token.

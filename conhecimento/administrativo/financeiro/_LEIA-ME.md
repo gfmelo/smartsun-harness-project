@@ -1,7 +1,7 @@
 # Cofre Administrativo > setor Financeiro
 
 Rotinas de pagamentos, recebimentos, conciliação e custos.
-Uma subpasta por atribuição. Sugestão inicial (a confirmar), tirada do
+Uma subpasta por atribuição. Lista confirmada pelo Glaucio em 13/dez, tirada do
 levantamento de processos financeiros:
 
 - `contas-a-pagar/`: rotina diária no Bradesco + baixa e conciliação no Omie
