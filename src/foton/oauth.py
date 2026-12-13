@@ -9,8 +9,10 @@ Fluxo (OAuth 2.1, Authorization Code + PKCE S256, clientes públicos):
   6. O access token vale para /mcp com o acesso da pessoa NAQUELE momento:
      lê os cofres dela e grava aprendizados só nas atribuições dela.
 
-Clientes são cadastrados pelo admin (`foton cliente criar`); registro dinâmico
-só se FOTON_OAUTH_REGISTRO_ABERTO=true. Os tokens fixos de FOTON_TOKENS seguem
+Clientes são cadastrados pelo admin (`foton cliente criar`). Registro dinâmico
+(FOTON_OAUTH_REGISTRO): "fechado" (padrão) não aceita; "aprovacao" aceita, mas o
+aplicativo fica parado até um admin aprovar no portal; "aberto" libera na hora
+(só para teste). Os tokens fixos de FOTON_TOKENS seguem
 aceitos como modo legado (servidor a servidor).
 """
 
@@ -69,7 +71,9 @@ class FotonOAuth:
     # ------------------------------------------------------------- clientes
     async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
         c = await run_in_threadpool(self.base.oauth_cliente, client_id)
-        if not c or not c["ativo"]:
+        # "aguardando" volta para que /authorize responda com o motivo (ver authorize);
+        # sem aprovação não sai código, então /token não emite nada para ele.
+        if not c or c["situacao"] == "desativado":
             return None
         return OAuthClientInformationFull(
             client_id=c["client_id"],
@@ -82,22 +86,31 @@ class FotonOAuth:
         )
 
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
-        if not self.config.oauth_registro_aberto:
-            raise RegistrationError("invalid_client_metadata", "Registro aberto desligado; peça ao admin")
+        modo = self.config.oauth_registro
+        if modo not in ("aprovacao", "aberto"):
+            raise RegistrationError("invalid_client_metadata", "Registro automático desligado; peça ao admin")
         try:
             await run_in_threadpool(
-                self.base.salvar_oauth_cliente,
-                client_info.client_id,
-                client_info.client_name or client_info.client_id,
-                [str(u) for u in client_info.redirect_uris or []],
-                cadastro="automatico",
+                lambda: self.base.registrar_oauth_cliente(
+                    client_info.client_id or "",
+                    (client_info.client_name or client_info.client_id or "")[:80],
+                    [str(u) for u in client_info.redirect_uris or []],
+                    aguardar_aprovacao=modo == "aprovacao",
+                )
             )
         except ValueError as e:
-            raise RegistrationError("invalid_redirect_uri", str(e)) from e
-        self.base.auditar("sistema", "cliente.registrar", client_info.client_id)
+            raise RegistrationError("invalid_client_metadata", str(e)) from e
+        await run_in_threadpool(self.base.auditar, "sistema", "cliente.registrar", client_info.client_id,
+                                {"nome": client_info.client_name, "modo": modo})
 
     # ----------------------------------------------------------- autorização
     async def authorize(self, client: OAuthClientInformationFull, params: AuthorizationParams) -> str:
+        c = await run_in_threadpool(self.base.oauth_cliente, client.client_id)
+        if not c or not c["ativo"]:
+            raise AuthorizeError(
+                "unauthorized_client",
+                "Aplicativo aguardando aprovação do administrador do Fóton. Tente de novo depois da aprovação.",
+            )
         escopos = [s for s in (params.scopes or ESCOPOS) if s in ESCOPOS]
         if not escopos:
             raise AuthorizeError("invalid_scope", f"Escopos aceitos: {' '.join(ESCOPOS)}")

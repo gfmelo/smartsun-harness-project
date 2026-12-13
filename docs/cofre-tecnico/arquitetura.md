@@ -3,7 +3,7 @@ id: arquitetura
 titulo: Arquitetura do Fóton
 tipo: arquitetura
 status: publicado
-versao_foton: "0.3"
+versao_foton: "0.4"
 atualizado_em: "2026-12-13"
 fontes: [src/foton/servidor.py, src/foton/portal.py, src/foton/oauth.py, src/foton/auth.py, src/foton/base.py, src/foton/cli.py, docker-compose.yml, Dockerfile]
 relacionados: [modelo-de-dados, ferramentas-mcp, fluxo-oauth, portal-web, operacao-e-deploy]
@@ -81,4 +81,3 @@ Caddy (perfil `https` do compose) termina o HTTPS. Detalhes em
 ## Lacunas
 
 - Um processo só: sem alta disponibilidade. Aceito para 15+ bots (medido).
-- Versão no código ainda é `0.2.0`, embora portal e OAuth sejam da v0.3 (ver pendências).

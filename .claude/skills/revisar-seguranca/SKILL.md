@@ -31,7 +31,8 @@ Qualquer achado: pare e tire do commit. Exemplos usam `<DOMINIO>`, `<SEU_EMAIL>`
 - [ ] Último admin continua protegido?
 - [ ] Mensagens de erro não revelam se um e-mail existe?
 - [ ] CSP e cabeçalhos de `portal.py` intactos? Nenhum script de terceiros?
-- [ ] Nada de `FOTON_COOKIE_SEGURO=false` ou `FOTON_OAUTH_REGISTRO_ABERTO=true` como padrão.
+- [ ] Nada de `FOTON_COOKIE_SEGURO=false`, `FOTON_OAUTH_REGISTRO=aberto` (ou o antigo `FOTON_OAUTH_REGISTRO_ABERTO=true`) como padrão.
+- [ ] `.env` fora do backup e da imagem; `deploy/requirements.lock` atualizado se mudou dependência.
 - [ ] Bots continuam sem poder ingerir, aprovar, rejeitar ou apagar.
 
 ## 3. Testes

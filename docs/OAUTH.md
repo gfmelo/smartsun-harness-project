@@ -33,8 +33,24 @@ Sem token, `/mcp` responde 401 com o endereço dos metadados, e o cliente inicia
 
 ## Clientes cadastrados
 
-Nenhum cliente se registra sozinho (`FOTON_OAUTH_REGISTRO_ABERTO=false`). O admin
-cadastra cada aplicativo com a URI de retorno **exata**:
+`FOTON_OAUTH_REGISTRO` decide se um aplicativo pode se registrar sozinho (RFC 7591):
+
+| Valor | O que acontece | Onde usar |
+|---|---|---|
+| `fechado` (padrão do código) | `/register` não existe; só o admin cadastra | quando todos os aplicativos aceitam `client_id` fixo |
+| `aprovacao` | o aplicativo se registra, mas fica **aguardando aprovação**; até o admin aprovar, `/authorize` devolve `unauthorized_client` | VPS e WSL (o OpenBot só conecta assim) |
+| `aberto` | registrou, já pode pedir login | nunca na VPS; só teste rápido |
+
+O nome antigo `FOTON_OAUTH_REGISTRO_ABERTO=true` ainda vale como `aberto` quando
+`FOTON_OAUTH_REGISTRO` não está no `.env`.
+
+Aprovar: no portal, **Conta ▾ > Usuários e acessos > Aplicativos autorizados**, botão
+**Aprovar** (confira as URIs de retorno) ou **Recusar** (apaga o pedido). Pela CLI:
+`foton cliente listar` e `foton cliente aprovar <client_id>`. No máximo 20 aplicativos
+ficam aguardando ao mesmo tempo; os não aprovados em 7 dias somem na limpeza automática.
+Depois de aprovar, a pessoa só precisa clicar em conectar de novo no aplicativo.
+
+Aplicativos com `client_id` fixo o admin cadastra direto, com a URI de retorno **exata**:
 
 ```bash
 foton cliente criar foton-claude-code --nome "Claude Code" --redirect http://localhost:8767/callback
@@ -49,15 +65,16 @@ Claude.ai só funciona com o Fóton publicado em HTTPS (VPS com domínio).
 ### Claude Code
 
 ```bash
-claude mcp add-json --scope user foton '{"type":"http","url":"http://localhost:8000/mcp","oauth":{"clientId":"foton-claude-code","callbackPort":8767}}'
+claude mcp add-json --scope user foton '{"type":"http","url":"https://<FOTON_DOMINIO>/mcp","oauth":{"clientId":"foton-claude-code","callbackPort":8767}}'
 ```
 
 Depois, numa sessão nova: `/mcp` → `foton` → **Authenticate**, e chame a ferramenta `identidade`.
 
 ### Open Bot, Grok Bot e outros
 
-Precisam suportar OAuth em servidor MCP remoto (Authorization Code + PKCE). Cadastre um
-cliente com o `client_id` e a URI de retorno que o bot usar. Se o bot não suportar OAuth,
+Precisam suportar OAuth em servidor MCP remoto (Authorization Code + PKCE). O OpenBot se
+registra sozinho: com `FOTON_OAUTH_REGISTRO=aprovacao`, conecte uma vez, aprove no portal e
+conecte de novo. Se o bot pedir `client_id`, cadastre o cliente com a URI de retorno que ele usar. Se o bot não suportar OAuth,
 use o modo legado `FOTON_TOKENS` no `.env` (token fixo, acesso definido ali).
 
 ## Conexões e auditoria

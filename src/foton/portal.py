@@ -211,7 +211,7 @@ O agente nunca vê a senha. Nunca peça senha, código ou token no chat, nem gra
 
 - A conexão é feita pelo **aplicativo** (Claude Code, Claude.ai, OpenBot…), não pelo assistente no chat. O assistente nunca pede senha, código, token, `client_id` ou URI de retorno à pessoa.
 - Na tela de conexões do aplicativo (ex.: Marketplace > Apps > foton, ou `/mcp` no Claude Code), a pessoa clica em entrar/conectar e o navegador abre no Fóton para login e consentimento.
-- Se o aplicativo se registra sozinho (registro dinâmico, quando o servidor permite), não há mais nada a fazer.
+- Se o aplicativo se registra sozinho (registro dinâmico, quando o servidor permite), ele pode ficar **aguardando aprovação** de um administrador do Fóton (Conta > Usuários e acessos > Aplicativos autorizados > Aprovar). Enquanto isso, a tentativa de conexão volta com o erro `unauthorized_client`; depois da aprovação, a pessoa só precisa conectar de novo.
 - Se o aplicativo pedir um `client_id`, um administrador do Fóton cadastra o aplicativo com a URI de retorno exata dele: `foton cliente criar <id> --nome <nome> --redirect <URI>` ou no portal, em Conta > Usuários e acessos > Aplicativos autorizados. Se o servidor recusar o `client_id`, avise a pessoa para falar com o administrador.
 - Se um aplicativo se registrou sozinho, a tela de consentimento avisa. A pessoa só deve autorizar se reconhecer o aplicativo.
 
@@ -659,9 +659,16 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         for u in uris:
             if not (u.startswith("https://") or re.match(r"http://(localhost|127\.0\.0\.1)(:\d+)?/", u)):
                 return _erro(f"URI de retorno precisa ser HTTPS ou localhost: {u}", 400)
-        await run_in_threadpool(lambda: base.salvar_oauth_cliente(cid, nome, uris, ativo=True))
+        await run_in_threadpool(lambda: base.salvar_oauth_cliente(cid, nome, uris, ativo=True, aprovado_por=usuario["email"]))
         await run_in_threadpool(base.auditar, usuario["email"], "cliente.salvar", cid, {"nome": nome, "redirect_uris": uris})
         return _json({"ok": True}, 201)
+
+    async def admin_aprovar_cliente(req: Request, usuario: dict):
+        cid = req.path_params["id"]
+        ok = await run_in_threadpool(base.aprovar_oauth_cliente, cid, usuario["email"])
+        if ok:
+            await run_in_threadpool(base.auditar, usuario["email"], "cliente.aprovar", cid, None)
+        return _json({"ok": True}) if ok else _erro("cliente não encontrado", 404)
 
     async def admin_desativar_cliente(req: Request, usuario: dict):
         cid = req.path_params["id"]
@@ -717,6 +724,7 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         Route("/api/v1/admin/conexoes/{id}", so_admin(admin_revogar_conexao), methods=["DELETE"]),
         Route("/api/v1/admin/clientes", so_admin(admin_clientes), methods=["GET"]),
         Route("/api/v1/admin/clientes", so_admin(admin_salvar_cliente), methods=["POST"]),
+        Route("/api/v1/admin/clientes/{id}/aprovar", so_admin(admin_aprovar_cliente), methods=["POST"]),
         Route("/api/v1/admin/clientes/{id}/desativar", so_admin(admin_desativar_cliente), methods=["POST"]),
         Route("/api/v1/admin/auditoria", so_admin(admin_auditoria), methods=["GET"]),
         Route("/api/v1/admin/estrutura", so_admin(admin_estrutura), methods=["GET"]),

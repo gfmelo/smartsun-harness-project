@@ -276,6 +276,10 @@ class Base:
             cols_k = {r[1] for r in db.execute("PRAGMA table_info(oauth_clientes)")}
             if "cadastro" not in cols_k:
                 db.execute("ALTER TABLE oauth_clientes ADD COLUMN cadastro TEXT NOT NULL DEFAULT 'admin'")
+            if "aprovado_em" not in cols_k:
+                # registro com aprovação (v0.4): quem aprovou um aplicativo que se registrou sozinho
+                db.execute("ALTER TABLE oauth_clientes ADD COLUMN aprovado_em TEXT")
+                db.execute("ALTER TABLE oauth_clientes ADD COLUMN aprovado_por TEXT")
 
             modelo = self._meta("modelo")
             if modelo is not None and modelo != self.embedder.nome:
@@ -756,8 +760,9 @@ class Base:
     # A lógica do protocolo fica em oauth.py; aqui só o armazenamento.
 
     def salvar_oauth_cliente(self, client_id: str, nome: str, redirect_uris: list[str], ativo: bool = True,
-                             cadastro: str = "admin") -> None:
-        """cadastro: "admin" (cadastrado por um admin) ou "automatico" (registro dinâmico, RFC 7591)."""
+                             cadastro: str = "admin", aprovado_por: str | None = None) -> None:
+        """cadastro: "admin" (cadastrado por um admin) ou "automatico" (registro dinâmico, RFC 7591).
+        Ao atualizar, a origem (`cadastro`) é mantida; salvar ativo com `aprovado_por` conta como aprovação."""
         if cadastro not in ("admin", "automatico"):
             raise ValueError("cadastro deve ser admin ou automatico")
         client_id = client_id.strip()
@@ -769,26 +774,66 @@ class Base:
         for u in uris:
             if not (u.startswith("https://") or u.startswith("http://localhost") or u.startswith("http://127.0.0.1")):
                 raise ValueError(f"redirect_uri deve ser HTTPS ou loopback: {u}")
+        aprovado_em = _agora() if (ativo and aprovado_por) else None
         with self._lock_escrita, self._escrita as db:
             db.execute(
-                "INSERT INTO oauth_clientes(client_id, nome, redirect_uris, ativo, criado_em, cadastro) "
-                "VALUES (?,?,?,?,?,?) "
+                "INSERT INTO oauth_clientes(client_id, nome, redirect_uris, ativo, criado_em, cadastro, aprovado_em, aprovado_por) "
+                "VALUES (?,?,?,?,?,?,?,?) "
                 "ON CONFLICT(client_id) DO UPDATE SET nome=excluded.nome, redirect_uris=excluded.redirect_uris, "
-                "ativo=excluded.ativo, cadastro=excluded.cadastro",
-                (client_id, nome.strip() or client_id, json.dumps(uris), 1 if ativo else 0, _agora(), cadastro),
+                "ativo=excluded.ativo, aprovado_em=COALESCE(oauth_clientes.aprovado_em, excluded.aprovado_em), "
+                "aprovado_por=COALESCE(oauth_clientes.aprovado_por, excluded.aprovado_por)",
+                (client_id, nome.strip() or client_id, json.dumps(uris), 1 if ativo else 0, _agora(), cadastro,
+                 aprovado_em, aprovado_por if aprovado_em else None),
             )
+
+    def registrar_oauth_cliente(self, client_id: str, nome: str, redirect_uris: list[str], *, aguardar_aprovacao: bool,
+                                max_aguardando: int = 20) -> None:
+        """Registro dinâmico (RFC 7591). Com `aguardar_aprovacao`, o cliente nasce parado até um admin aprovar.
+        Não sobrescreve cliente existente e limita quantos podem ficar aguardando (evita encher o banco)."""
+        if self.oauth_cliente(client_id.strip()):
+            raise ValueError("client_id já cadastrado")
+        if aguardar_aprovacao and self.oauth_clientes_aguardando() >= max_aguardando:
+            raise ValueError("Muitos aplicativos aguardando aprovação; peça ao administrador")
+        self.salvar_oauth_cliente(client_id, nome, redirect_uris, ativo=not aguardar_aprovacao, cadastro="automatico")
+
+    def oauth_clientes_aguardando(self) -> int:
+        return self._ler("SELECT COUNT(*) FROM oauth_clientes WHERE ativo=0 AND cadastro='automatico' "
+                         "AND aprovado_em IS NULL")[0][0]
+
+    def aprovar_oauth_cliente(self, client_id: str, ator: str) -> bool:
+        """Libera um cliente (aguardando ou desativado). Quem pediu login antes precisa tentar de novo."""
+        with self._lock_escrita, self._escrita as db:
+            return db.execute(
+                "UPDATE oauth_clientes SET ativo=1, aprovado_em=COALESCE(aprovado_em, ?), "
+                "aprovado_por=COALESCE(aprovado_por, ?) WHERE client_id=?",
+                (_agora(), ator, client_id),
+            ).rowcount > 0
 
     def oauth_cliente(self, client_id: str) -> dict | None:
         r = next(iter(self._ler("SELECT * FROM oauth_clientes WHERE client_id=?", (client_id,))), None)
-        return None if not r else {"client_id": r["client_id"], "nome": r["nome"],
-                                   "redirect_uris": json.loads(r["redirect_uris"]), "ativo": bool(r["ativo"]),
-                                   "criado_em": r["criado_em"], "cadastro": r["cadastro"]}
+        if not r:
+            return None
+        if r["ativo"]:
+            situacao = "ativo"
+        elif r["cadastro"] == "automatico" and not r["aprovado_em"]:
+            situacao = "aguardando"
+        else:
+            situacao = "desativado"
+        return {"client_id": r["client_id"], "nome": r["nome"], "redirect_uris": json.loads(r["redirect_uris"]),
+                "ativo": bool(r["ativo"]), "criado_em": r["criado_em"], "cadastro": r["cadastro"],
+                "situacao": situacao, "aprovado_em": r["aprovado_em"], "aprovado_por": r["aprovado_por"]}
 
     def oauth_clientes(self) -> list[dict]:
-        return [self.oauth_cliente(r["client_id"]) for r in self._ler("SELECT client_id FROM oauth_clientes ORDER BY client_id")]
+        """Aguardando aprovação primeiro, depois por client_id."""
+        cl = [self.oauth_cliente(r["client_id"]) for r in self._ler("SELECT client_id FROM oauth_clientes ORDER BY client_id")]
+        return sorted(cl, key=lambda c: c["situacao"] != "aguardando")
 
     def desativar_oauth_cliente(self, client_id: str) -> bool:
-        """Desativa o cliente e revoga todas as conexões dele."""
+        """Desativa o cliente e revoga todas as conexões dele. Aguardando aprovação = recusar: apaga."""
+        c = self.oauth_cliente(client_id)
+        if c and c["situacao"] == "aguardando":
+            with self._lock_escrita, self._escrita as db:
+                return db.execute("DELETE FROM oauth_clientes WHERE client_id=? AND ativo=0", (client_id,)).rowcount > 0
         with self._lock_escrita, self._escrita as db:
             ok = db.execute("UPDATE oauth_clientes SET ativo=0 WHERE client_id=?", (client_id,)).rowcount > 0
             ids = [r[0] for r in db.execute(
@@ -955,6 +1000,36 @@ class Base:
              "detalhes": json.loads(r["detalhes"]) if r["detalhes"] else None}
             for r in self._ler("SELECT * FROM auditoria ORDER BY id DESC LIMIT ?", (max(1, min(limite, 1000)),))
         ]
+
+    # ------------------------------------------------------------- manutenção
+    def limpar(self, auditoria_dias: int = 365, aguardando_dias: int = 7, conexoes_dias: int = 90) -> dict[str, int]:
+        """Apaga o que não serve mais: tokens OAuth vencidos ou revogados, códigos e pedidos
+        expirados, sessões vencidas, aplicativos que se registraram e ninguém aprovou em
+        `aguardando_dias`, conexões revogadas há mais de `conexoes_dias` e auditoria mais velha
+        que `auditoria_dias` (0 = guarda para sempre). Devolve quantas linhas saíram de cada tabela."""
+        import time
+        from datetime import timedelta
+
+        agora = datetime.now(timezone.utc)
+        antes = lambda dias: (agora - timedelta(days=dias)).isoformat(timespec="seconds")  # noqa: E731
+        r: dict[str, int] = {}
+        with self._lock_escrita, self._escrita as db:
+            r["oauth_tokens"] = db.execute(
+                "DELETE FROM oauth_tokens WHERE revogado=1 OR (expira_em IS NOT NULL AND expira_em < ?)",
+                (time.time(),)).rowcount
+            r["oauth_codigos"] = db.execute("DELETE FROM oauth_codigos WHERE expira_em < ?", (time.time(),)).rowcount
+            r["oauth_pedidos"] = db.execute("DELETE FROM oauth_pedidos WHERE expira_em < ?", (_agora(),)).rowcount
+            r["sessoes"] = db.execute("DELETE FROM sessoes WHERE expira_em < ?", (_agora(),)).rowcount
+            r["oauth_conexoes"] = db.execute(
+                "DELETE FROM oauth_conexoes WHERE revogada_em IS NOT NULL AND revogada_em < ?",
+                (antes(conexoes_dias),)).rowcount
+            r["oauth_clientes"] = db.execute(
+                "DELETE FROM oauth_clientes WHERE ativo=0 AND cadastro='automatico' AND aprovado_em IS NULL "
+                "AND criado_em < ? AND client_id NOT IN (SELECT client_id FROM oauth_conexoes)",
+                (antes(aguardando_dias),)).rowcount
+            r["auditoria"] = db.execute("DELETE FROM auditoria WHERE quando < ?", (antes(auditoria_dias),)).rowcount \
+                if auditoria_dias > 0 else 0
+        return r
 
     def criar_sessao(self, sessao_hash: str, email: str, expira_em: str) -> None:
         with self._lock_escrita, self._escrita as db:

@@ -16,8 +16,66 @@ from .embeddings import criar_embedder
 
 def _base(config: Config) -> Base:
     return Base(
-        config.banco, criar_embedder(config.modelo_embeddings), max_embeddings_simultaneos=config.embeddings_simultaneos
+        config.banco, criar_embedder(config.modelo_embeddings, config.modelo_offline), max_embeddings_simultaneos=config.embeddings_simultaneos
     )
+
+
+def diagnostico(config: Config) -> list[str]:
+    """Configuração efetiva, sem segredos, com alertas. Rode na WSL e na VPS e compare:
+    as únicas diferenças devem ser as da tabela de docs/VALIDACAO-LOCAL.md."""
+    from . import __version__
+
+    linhas = [
+        f"versao: {__version__}",
+        f"url_publica: {config.url_publica or '(vazia)'}",
+        f"hosts_permitidos: {','.join(config.hosts_permitidos) or '(vazio)'}",
+        f"cookie_seguro: {config.cookie_seguro}",
+        f"oauth_registro: {config.oauth_registro}",
+        f"oauth_access_segundos: {config.oauth_access_segundos}  oauth_refresh_dias: {config.oauth_refresh_dias}",
+        f"tokens_legados: {len(config.tokens)}",
+        f"modelo_embeddings: {config.modelo_embeddings}  offline: {config.modelo_offline}",
+        f"estrutura: {config.estrutura or '(nenhuma)'}",
+        f"aprendizado_exige_revisao: {config.aprendizado_exige_revisao}",
+        f"limites: {config.requisicoes_por_minuto} req/min, {config.aprendizados_por_dia} aprendizados/dia",
+        f"limpeza: a cada {config.limpeza_horas} h, auditoria {config.auditoria_dias or 'para sempre'} dias",
+    ]
+    alerta = lambda t: linhas.append("ATENÇÃO: " + t)  # noqa: E731
+    if not config.url_publica.startswith("https://"):
+        alerta("FOTON_URL_PUBLICA sem https:// (o emissor OAuth fica http)")
+    if not config.hosts_permitidos:
+        alerta("FOTON_HOSTS_PERMITIDOS vazio: proteção contra DNS rebinding desligada")
+    if not config.cookie_seguro:
+        alerta("FOTON_COOKIE_SEGURO=false: cookie da sessão anda sem HTTPS")
+    if config.oauth_registro == "aberto":
+        alerta("FOTON_OAUTH_REGISTRO=aberto: qualquer aplicativo se registra e já pode pedir login")
+    if config.tokens:
+        alerta("FOTON_TOKENS preenchido: tokens fixos (modo legado) dão acesso sem login de pessoa")
+    if config.estrutura and not config.estrutura.exists():
+        alerta(f"FOTON_ESTRUTURA aponta para {config.estrutura}, que não existe")
+    if config.modelo_embeddings == "hash":
+        alerta("FOTON_MODELO_EMBEDDINGS=hash: só para testes, a busca não entende significado")
+    return linhas
+
+
+def iniciar_limpeza(config: Config, base: Base) -> None:
+    """Limpeza do banco em segundo plano: na subida e a cada `limpeza_horas` (0 = desligada)."""
+    import threading
+    import time
+
+    if config.limpeza_horas <= 0:
+        return
+    log = logging.getLogger("foton.limpeza")
+
+    def laco():
+        while True:
+            try:
+                r = base.limpar(auditoria_dias=config.auditoria_dias)
+                log.info("limpeza: %s", ", ".join(f"{k}={v}" for k, v in r.items()))
+            except Exception:  # noqa: BLE001 - a limpeza nunca derruba o servidor
+                log.exception("limpeza falhou")
+            time.sleep(config.limpeza_horas * 3600)
+
+    threading.Thread(target=laco, name="foton-limpeza", daemon=True).start()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -52,6 +110,9 @@ def main(argv: list[str] | None = None) -> int:
         s.add_argument("id", type=int)
 
     sub.add_parser("gerar-token", help="gera um token aleatório para um bot")
+    sub.add_parser("diagnostico", help="mostra a configuração efetiva (sem segredos) e alertas")
+    s = sub.add_parser("limpar", help="apaga tokens vencidos, pedidos velhos e auditoria antiga")
+    s.add_argument("--auditoria-dias", type=int, help="padrão: FOTON_AUDITORIA_DIAS (365); 0 = guarda tudo")
 
     u = sub.add_parser("usuario", help="contas de pessoas no portal web")
     us = u.add_subparsers(dest="acao", required=True)
@@ -77,7 +138,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--nome", required=True)
     s.add_argument("--redirect", action="append", required=True, help="URI de retorno exata (repita para várias)")
     cs.add_parser("listar")
-    s = cs.add_parser("desativar", help="desativa e revoga todas as conexões do cliente")
+    s = cs.add_parser("aprovar", help="libera um aplicativo que se registrou sozinho (ou reativa)")
+    s.add_argument("client_id")
+    s = cs.add_parser("desativar", help="desativa e revoga todas as conexões do cliente (aguardando = recusa)")
     s.add_argument("client_id")
 
     k = sub.add_parser("conexao", help="conexões OAuth autorizadas pelas pessoas")
@@ -97,6 +160,9 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "gerar-token":
         print(secrets.token_urlsafe(32))
         return 0
+    if a.cmd == "diagnostico":
+        print("\n".join(diagnostico(config)))
+        return 0
 
     base = _base(config)
     if a.cmd == "servir":
@@ -109,7 +175,14 @@ def main(argv: list[str] | None = None) -> int:
 
             from .servidor import criar_app_http
 
+            iniciar_limpeza(config, base)
             uvicorn.run(criar_app_http(config, base), host=config.host, port=config.porta, proxy_headers=True)
+        return 0
+
+    if a.cmd == "limpar":
+        dias = config.auditoria_dias if a.auditoria_dias is None else a.auditoria_dias
+        for k, v in base.limpar(auditoria_dias=dias).items():
+            print(f"{k:<16} {v}")
         return 0
 
     if a.cmd == "ingerir":
@@ -217,8 +290,14 @@ def main(argv: list[str] | None = None) -> int:
             print("ok")
         elif a.acao == "listar":
             for cl in base.oauth_clientes():
-                print(f"{cl['client_id']:<28} {'ativo' if cl['ativo'] else 'inativo':<8} {cl['nome']:<25} "
+                print(f"{cl['client_id']:<38} {cl['situacao']:<11} {cl['cadastro']:<11} {cl['nome']:<25} "
                       f"{' '.join(cl['redirect_uris'])}")
+        elif a.acao == "aprovar":
+            ok = base.aprovar_oauth_cliente(a.client_id, "cli")
+            if ok:
+                base.auditar("cli", "cliente.aprovar", a.client_id)
+            print("ok" if ok else "não encontrado")
+            return 0 if ok else 1
         elif a.acao == "desativar":
             ok = base.desativar_oauth_cliente(a.client_id)
             if ok:

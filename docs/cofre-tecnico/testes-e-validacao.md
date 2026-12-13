@@ -3,9 +3,9 @@ id: testes-e-validacao
 titulo: Testes e validação
 tipo: guia
 status: publicado
-versao_foton: "0.3"
+versao_foton: "0.4"
 atualizado_em: "2026-12-13"
-fontes: [tests/test_foton.py, tests/test_oauth.py, tests/test_portal.py, scripts/teste_carga.py, docs/VALIDACAO-LOCAL.md]
+fontes: [tests/test_deploy.py, tests/test_foton.py, tests/test_oauth.py, tests/test_portal.py, scripts/teste_carga.py, docs/VALIDACAO-LOCAL.md]
 relacionados: [operacao-e-deploy, seguranca]
 tags: [testes, pytest, carga, validacao]
 ---
@@ -17,13 +17,14 @@ tags: [testes, pytest, carga, validacao]
 ```bash
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
-pytest -q            # 36 testes, ~5 s, sem rede (embedder hash)
+pytest -q            # 44 testes, ~5 s, sem rede (embedder hash)
 ```
 
 | Arquivo | Cobre |
 |---|---|
 | `tests/test_foton.py` (13) | trechos, ingestão incremental e remoção, cabeçalho YAML, troca de modelo recusada, ferramentas MCP, validação de aprendizado, filtros de hierarquia, tokens por cofre, limites por dia e por minuto, leituras em paralelo |
 | `tests/test_oauth.py` (6) | metadados e 401, fluxo completo com escopo de gravação, negar, desativar, PKCE errado, cliente desconhecido, token legado, último admin, cliente com cadastro automático |
+| `tests/test_deploy.py` (8) | registro OAuth fechado/aprovação/aberto, aprovar e recusar no portal, limite de aguardando, limpeza do banco, `diagnostico`, modelo offline sem cache, migração de banco da v0.3 |
 | `tests/test_portal.py` (17) | scrypt, cabeçalhos, login, logout, só JSON, mapa com estrutura declarada, busca, skill, bloqueio por tentativas, admin x membro, último admin, clientes OAuth, consentimento, revogação |
 
 Regras ao mexer no código:

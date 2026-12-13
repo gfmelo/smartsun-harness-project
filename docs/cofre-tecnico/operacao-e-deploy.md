@@ -3,7 +3,7 @@ id: operacao-e-deploy
 titulo: Operação e deploy
 tipo: guia
 status: publicado
-versao_foton: "0.3"
+versao_foton: "0.4"
 atualizado_em: "2026-12-13"
 fontes: [Dockerfile, docker-compose.yml, deploy/Caddyfile, deploy/backup.sh, deploy/foton.service, docs/DEPLOY.md, docs/VALIDACAO-LOCAL.md]
 relacionados: [configuracao, testes-e-validacao, seguranca]
@@ -20,36 +20,46 @@ Esta nota resume o que cada ambiente é e como operar.
 | Ambiente | Situação | Endereço | Observações |
 |---|---|---|---|
 | Desenvolvimento | qualquer máquina | `foton servir` em `127.0.0.1:8000` | `FOTON_MODELO_EMBEDDINGS=hash` para não baixar o modelo |
-| Validação (WSL `harness-vps`) | **em uso** desde 13/dez/2026 | `http://localhost:8000` | Ubuntu 24.04 com systemd, Docker dentro da WSL, código em `~/foton`, sem HTTPS, `FOTON_COOKIE_SEGURO=false` |
+| Validação (WSL `harness-vps`) | **em uso** desde 13/dez/2026 | `https://localhost` (e `http://127.0.0.1:8000` para saúde/CLI) | cópia da VPS: mesmo compose, imagem e `.env`; só domínio e certificado mudam (tabela em `docs/VALIDACAO-LOCAL.md`) |
 | VPS HostGator | **adiado** | `https://<DOMINIO>` | 4 vCPU, 8 GB; Caddy com HTTPS; backup do provedor ainda desligado |
 
 ## Imagem e compose
 
-- `Dockerfile`: `python:3.12-slim`, instala o pacote, usuário `foton` (uid 1000), `HF_HOME` e
-  `FASTEMBED_CACHE_PATH` em `/dados/cache`, healthcheck em `/saude` (120 s de partida).
+- `Dockerfile`: `python:3.12.16-slim-bookworm` (versão fixa), dependências de
+  `deploy/requirements.lock` (versão e hash, `--require-hashes`), usuário `foton` (uid 1000),
+  `HF_HOME` e `FASTEMBED_CACHE_PATH` em `/dados/cache`, healthcheck em `/saude` (120 s de partida).
+  Atualizar o lock: comando no topo do `Dockerfile` (usa `uv`).
 - `docker-compose.yml`: serviço `foton` (volumes `./dados:/dados` e `./conhecimento:/conhecimento:ro`,
-  porta `127.0.0.1:8000`) e `caddy` no perfil `https` (portas 80 e 443).
+  porta `127.0.0.1:8000`) e `caddy:2.11.9` **sempre** (portas 80 e 443; recebe só `FOTON_DOMINIO`,
+  não o `.env` inteiro). Logs giram em 5 x 10 MB.
+- `deploy/Caddyfile`: HTTPS, HSTS, `nosniff`, `no-referrer`. Na WSL (`localhost`) o certificado é da
+  autoridade interna do Caddy; a raiz é importada no Windows.
 - Sem Docker: `deploy/foton.service` (systemd) com virtualenv.
 
 ## Operações do dia a dia
 
 | Tarefa | Comando (em `~/foton`) |
 |---|---|
-| Atualizar código | `git pull origin <branch>` e `docker compose up -d --build` (VPS: `--profile https`) |
+| Atualizar código | `deploy/backup.sh`, `git pull origin <branch>`, `docker compose up -d --build`, `foton diagnostico` |
 | Ver logs | `docker compose logs -f foton` |
 | Saúde | `curl -s http://127.0.0.1:8000/saude` |
 | Reindexar rotinas | `docker compose exec foton foton ingerir /conhecimento` |
 | Revisar aprendizados | `foton listar --origem aprendizado --status pendente`, `foton ver <id>`, `foton aprovar\|rejeitar <id>` |
-| Backup | `deploy/backup.sh` (cópia consistente com a API de backup do SQLite + `conhecimento` + `.env`, 14 dias, em `~/backups-foton`) |
-| Restaurar | parar o serviço, extrair o `.tar.gz`, renomear `backup-tmp.db` para `dados/foton.db`, subir |
+| Backup | `deploy/backup.sh`: cópia consistente (API de backup do SQLite + `integrity_check`) + `conhecimento` + `dados/estrutura.yaml`, **sem `.env`**, `.sha256`, 14 dias em `~/backups-foton` (`FOTON_BACKUP_DIR`, `FOTON_BACKUP_DIAS`) |
+| Rotina de backup | `deploy/instalar-rotinas.sh` (cron 03:30, idempotente) |
+| Restaurar | `deploy/restaurar.sh <arquivo.tar.gz>` (guarda o banco anterior em `dados/foton.db.antes-da-restauracao`) |
+| Limpeza do banco | automática no `servir` a cada `FOTON_LIMPEZA_HORAS`; manual `foton limpar` |
+| Conferir config | `foton diagnostico` (WSL e VPS devem diferir só em `url_publica` e `hosts_permitidos`) |
 
-Na WSL o branch em uso é a junção de `claude/project-thread-o5smsh` com `claude/project-thread-ljgd00`
-(`git pull origin claude/project-thread-ljgd00`). Quando tudo estiver na `main`, basta `git checkout main`.
+WSL e VPS rodam o **mesmo commit** do branch de deploy (hoje `claude/project-thread-4l0wln`, até a
+decisão de levar para a `main`).
 
 ## Modelo de embeddings
 
-~500 MB baixados na primeira execução. O download anônimo do Hugging Face deu 429 na validação:
-use `HF_TOKEN` no `.env` ou copie `dados/cache/fastembed` de uma máquina que já baixou.
+~500 MB em `dados/cache/fastembed`. O Fóton tenta primeiro o cache (`local_files_only`) e só
+baixa se faltar; `FOTON_MODELO_OFFLINE=true` proíbe o download. O download anônimo deu 429 na
+validação: para a VPS, leve o cache da WSL (`tar` de `dados/cache/fastembed`, passo 4 do DEPLOY.md)
+ou use `HF_TOKEN` de leitura.
 Trocar de modelo exige apagar o banco e ingerir de novo (o banco recusa modelo diferente).
 
 ## Números medidos (WSL, 13/dez/2026)
@@ -64,14 +74,14 @@ Com embedder de teste: 15 bots p95 ~145 ms; 30 bots p95 ~230 ms.
 | contêiner reiniciando na 1ª subida | download do modelo com 429 |
 | `permission denied` em `dados/` | faltou `sudo chown -R 1000:1000 dados` |
 | `421`/`400` Invalid Host | `FOTON_HOSTS_PERMITIDOS` sem o domínio (ou sem `127.0.0.1:*`) |
-| login não "pega" em http | `FOTON_COOKIE_SEGURO=true` sem HTTPS |
+| login não "pega" em http | `FOTON_COOKIE_SEGURO=true` sem HTTPS: use `https://localhost` (WSL) ou o domínio |
+| aviso de certificado na WSL | raiz do Caddy não importada no Windows (passo 4 da validação) |
+| `unauthorized_client` ao conectar | aplicativo aguardando aprovação no portal |
 | `401` no bot | token expirado, conexão revogada, usuário desativado ou cliente desativado |
 | `429` no bot | mais de 120 chamadas por minuto |
 | erro "indexado com o modelo ..." | `FOTON_MODELO_EMBEDDINGS` diferente do usado na indexação |
 
 ## Lacunas
 
-- `docs/DEPLOY.md` ainda manda gerar tokens fixos para os bots (passo 4); o caminho normal hoje
-  é OAuth (cadastrar clientes com `foton cliente criar`).
 - Não há monitoramento nem alerta além do healthcheck do Docker.
 - Não há cópia de backup fora da VPS automatizada.

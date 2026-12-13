@@ -3,7 +3,7 @@ id: fluxo-oauth
 titulo: Fluxo OAuth dos bots e agentes
 tipo: fluxo
 status: publicado
-versao_foton: "0.3"
+versao_foton: "0.4"
 atualizado_em: "2026-12-13"
 fontes: [src/foton/oauth.py, src/foton/servidor.py, src/foton/base.py, src/foton/portal.py, src/foton/portal_web/autorizar.html, src/foton/portal_web/autorizar.js, docs/OAUTH.md]
 relacionados: [acesso-e-permissoes, portal-web, seguranca, modelo-de-dados]
@@ -58,7 +58,7 @@ Cliente MCP           Fóton (SDK MCP + FotonOAuth)        Portal               
 | Como entra | Configuração |
 |---|---|
 | Cadastro pelo admin (padrão) | `foton cliente criar <client_id> --nome ... --redirect <uri>` ou portal > Aplicativos autorizados |
-| Registro dinâmico (RFC 7591) | só com `FOTON_OAUTH_REGISTRO_ABERTO=true`; o cliente fica marcado `cadastro=automatico` e o consentimento mostra um aviso |
+| Registro dinâmico (RFC 7591) | `FOTON_OAUTH_REGISTRO=aprovacao`: o cliente nasce `cadastro=automatico`, `ativo=0` (situação `aguardando`); `get_client` devolve o cliente para que `/authorize` responda `unauthorized_client` com o motivo; o admin aprova no portal (`POST /api/v1/admin/clientes/{id}/aprovar`, grava `aprovado_em`/`aprovado_por`) ou recusa (apaga). `aberto`: nasce ativo. Consentimento de cliente automático mostra aviso |
 
 Exemplos de `client_id` usados na validação: `foton-claude-code` (retorno
 `http://localhost:8767/callback`) e `foton-claude-ai` (retornos `https://claude.ai/api/mcp/auth_callback`

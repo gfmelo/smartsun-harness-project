@@ -103,16 +103,16 @@ Markdown com cabeçalho YAML (modelo de rotina do Fóton) tem `titulo`, `setor` 
 
 ```bash
 git clone https://github.com/gfmelo/smartsun-harness-project.git foton && cd foton
-cp .env.example .env
-docker compose run --rm foton foton gerar-token   # gere um token por bot e coloque no .env
-docker compose up -d --build
+cp .env.example .env && chmod 600 .env          # preencha domínio e URL (ver o próprio arquivo)
+docker compose up -d --build                    # Fóton + Caddy (HTTPS)
 docker compose exec foton foton ingerir /conhecimento
 docker compose exec foton foton buscar "como fazer a conciliação bancária"
 ```
 
-Para HTTPS com domínio próprio, preencha `FOTON_DOMINIO` e
-`FOTON_HOSTS_PERMITIDOS` no `.env` e suba com `docker compose --profile https up -d`.
-Se preencher `FOTON_HOSTS_PERMITIDOS`, inclua também `127.0.0.1:*` para testes locais.
+O Caddy sobe sempre junto (HTTPS). Na VPS ele usa o domínio de `FOTON_DOMINIO`; na
+validação local, `FOTON_DOMINIO=localhost`. Passo a passo: [docs/DEPLOY.md](docs/DEPLOY.md)
+e [docs/VALIDACAO-LOCAL.md](docs/VALIDACAO-LOCAL.md). Os bots entram por OAuth
+([docs/OAUTH.md](docs/OAUTH.md)); tokens fixos (`FOTON_TOKENS`) são só modo legado.
 
 Sem Docker: `python -m venv .venv && .venv/bin/pip install .` e use
 `deploy/foton.service` (systemd).

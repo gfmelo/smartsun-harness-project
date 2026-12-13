@@ -3,7 +3,7 @@ id: historico-de-versoes
 titulo: Histórico de versões
 tipo: referencia
 status: publicado
-versao_foton: "0.3"
+versao_foton: "0.4"
 atualizado_em: "2026-12-13"
 fontes: [pyproject.toml, src/foton/__init__.py]
 relacionados: [indice, lacunas-e-pendencias]
@@ -12,8 +12,19 @@ tags: [versoes, changelog]
 
 # Histórico de versões
 
-Versões lógicas do projeto. O número no pacote (`pyproject.toml` e `__init__.py`) ainda é
-`0.2.0`; a skill `publicar-versao` alinha isso na próxima publicação.
+Versões lógicas do projeto. Desde a v0.4 o número do pacote (`pyproject.toml` e `__init__.py`)
+acompanha a versão lógica.
+
+## v0.4.0 (13/dez/2026): preparação do deploy na HostGator
+
+- Registro dinâmico de aplicativos com aprovação do admin: `FOTON_OAUTH_REGISTRO=fechado|aprovacao|aberto`
+  (padrão `fechado`; VPS e WSL usam `aprovacao`), botões Aprovar/Recusar no portal, `foton cliente aprovar`.
+- Limpeza automática do banco (tokens OAuth vencidos ou revogados, pedidos, sessões, apps não aprovados,
+  auditoria antiga) e `foton limpar`; `foton diagnostico` para comparar WSL e VPS.
+- Imagem com versão fixa (`python:3.12.16-slim-bookworm`, `caddy:2.11.9`) e dependências travadas com
+  hash (`deploy/requirements.lock`); Caddy sempre ligado, também na WSL (`https://localhost`).
+- Backup sem `.env`, com `integrity_check` e `.sha256`; `deploy/restaurar.sh`; `deploy/instalar-rotinas.sh` (cron).
+- Modelo de embeddings usa o cache primeiro; `FOTON_MODELO_OFFLINE`. DEPLOY.md sem tokens fixos para os bots.
 
 ## v0.3 (13/dez/2026): portal e OAuth
 

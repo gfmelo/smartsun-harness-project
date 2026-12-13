@@ -3,9 +3,9 @@ id: seguranca
 titulo: Segurança
 tipo: referencia
 status: publicado
-versao_foton: "0.3"
+versao_foton: "0.4"
 atualizado_em: "2026-12-13"
-fontes: [src/foton/portal.py, src/foton/oauth.py, src/foton/auth.py, src/foton/base.py, src/foton/servidor.py, .gitignore, deploy/backup.sh, deploy/Caddyfile]
+fontes: [deploy/restaurar.sh, src/foton/portal.py, src/foton/oauth.py, src/foton/auth.py, src/foton/base.py, src/foton/servidor.py, .gitignore, deploy/backup.sh, deploy/Caddyfile]
 relacionados: [fluxo-oauth, acesso-e-permissoes, operacao-e-deploy, lacunas-e-pendencias]
 tags: [seguranca, oauth, sessao, segredos]
 ---
@@ -43,14 +43,13 @@ tags: [seguranca, oauth, sessao, segredos]
 
 | Risco | Situação |
 |---|---|
-| `deploy/backup.sh` põe o `.env` dentro do `.tar.gz` | o backup contém segredos: guardar com o mesmo cuidado do `.env` |
 | Bloqueio de login e limite de taxa em memória | reiniciar o processo zera os contadores |
 | Remendo de `build_metadata` do SDK `mcp` | pode quebrar ou deixar de valer ao atualizar o SDK; há teste (`test_metadados_e_401`) |
 | `validate_token_resource=False` | um token emitido para outro recurso seria aceito (só existe um recurso hoje) |
 | Bots de admin gravam em qualquer lugar | admin tem `acesso` nulo; considerar uma conta não-admin para os bots |
 | Aprendizados pendentes aparecem na busca | `FOTON_APRENDIZADO_EXIGE_REVISAO=false` por padrão; um bot pode influenciar outro antes da revisão |
-| Sem limpeza de tokens expirados | crescimento do banco, não exposição |
-| Registro aberto (RFC 7591) | desligado por padrão; se ligar, qualquer site pode se registrar como cliente (a pessoa ainda precisa consentir) |
+| Registro dinâmico (RFC 7591) | padrão `fechado`; VPS e WSL usam `aprovacao` (aplicativo parado até um admin aprovar no portal, no máx. 20 aguardando, somem em 7 dias). `aberto` deixa qualquer site se registrar (a pessoa ainda precisa consentir): nunca na VPS; `foton diagnostico` alerta |
+| Raiz do Caddy importada no Windows (WSL) | só vale para `localhost` daquela máquina; remover com `certutil -user -delstore Root "Caddy Local Authority"` se a WSL for desmontada |
 | Backup da VPS desligado no painel | ativar antes de produção |
 
 ## Checklist de revisão

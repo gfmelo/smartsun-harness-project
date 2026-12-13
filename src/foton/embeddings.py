@@ -21,11 +21,21 @@ class Embedder(Protocol):
 
 
 class FastEmbedder:
-    def __init__(self, modelo: str):
+    def __init__(self, modelo: str, offline: bool = False):
+        """Usa primeiro o cache local (sem rede). Só baixa se o modelo não estiver no cache e
+        `offline` for False. O download usa HF_TOKEN, se houver (evita o 429 do Hugging Face)."""
         from fastembed import TextEmbedding
 
         self.nome = modelo
-        self._modelo = TextEmbedding(modelo)
+        try:
+            self._modelo = TextEmbedding(modelo, local_files_only=True)
+        except Exception as e:  # noqa: BLE001 - fastembed levanta tipos variados quando falta o cache
+            if offline:
+                raise RuntimeError(
+                    f"Modelo '{modelo}' não está no cache e FOTON_MODELO_OFFLINE=true. Copie a pasta "
+                    "dados/cache/fastembed de outra máquina (ver docs/DEPLOY.md) ou desligue o modo offline."
+                ) from e
+            self._modelo = TextEmbedding(modelo)
         self.dimensao = len(self.consulta("teste"))
 
     def documentos(self, textos: Sequence[str]) -> list[list[float]]:
@@ -60,7 +70,7 @@ class HashEmbedder:
         return self._vetor(texto)
 
 
-def criar_embedder(modelo: str) -> Embedder:
+def criar_embedder(modelo: str, offline: bool = False) -> Embedder:
     if modelo == "hash":
         return HashEmbedder()
-    return FastEmbedder(modelo)
+    return FastEmbedder(modelo, offline=offline)

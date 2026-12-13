@@ -1,5 +1,13 @@
-# HTTPS automático (Let's Encrypt). Requer um domínio apontando para a VPS
-# e a variável FOTON_DOMINIO no .env.
+# HTTPS na frente do Fóton. Igual na VPS e na WSL:
+#  - VPS: FOTON_DOMINIO=foton.<dominio> (DNS apontando para a VPS) -> certificado Let's Encrypt.
+#  - WSL: FOTON_DOMINIO=localhost -> certificado da autoridade interna do Caddy.
 {$FOTON_DOMINIO} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
 	reverse_proxy foton:8000
 }

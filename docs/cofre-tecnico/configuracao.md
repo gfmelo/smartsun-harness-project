@@ -3,7 +3,7 @@ id: configuracao
 titulo: Configuração e linha de comando
 tipo: referencia
 status: publicado
-versao_foton: "0.3"
+versao_foton: "0.4"
 atualizado_em: "2026-12-13"
 fontes: [src/foton/config.py, src/foton/cli.py, .env.example, Dockerfile]
 relacionados: [operacao-e-deploy, acesso-e-permissoes, fluxo-oauth]
@@ -28,8 +28,8 @@ ficam no `.env` (permissão 600, fora do Git). Modelo comentado: `.env.example`.
 | `FOTON_COFRES_PREVISTOS` | `administrativo,comercial,diretoria` | cofres "em breve" no portal |
 | `FOTON_ESTRUTURA` | vazio | YAML de cofres > setores > atribuições (na VPS: `/dados/estrutura.yaml`) |
 | `FOTON_URL_PUBLICA` | vazio | URL mostrada no portal e emissor OAuth (sem ela: `http://localhost:<porta>`) |
-| `FOTON_COOKIE_SEGURO` | `true` | cookie só por HTTPS; `false` só em teste local |
-| `FOTON_DOMINIO` | vazio | domínio do Caddy |
+| `FOTON_COOKIE_SEGURO` | `true` | cookie só por HTTPS; `true` também na WSL (Caddy dá HTTPS em `https://localhost`) |
+| `FOTON_DOMINIO` | vazio | domínio do Caddy (obrigatório no compose); WSL: `localhost` |
 | `FOTON_HOSTS_PERMITIDOS` | vazio | liga a proteção de DNS rebinding; inclua `127.0.0.1:*` para testes locais |
 | `FOTON_TOKENS` | vazio | modo legado `nome:token:cofre1\|cofre2,...` |
 | `FOTON_REQUISICOES_POR_MINUTO` | `120` | limite por token em `/mcp` |
@@ -37,8 +37,11 @@ ficam no `.env` (permissão 600, fora do Git). Modelo comentado: `.env.example`.
 | `FOTON_APRENDIZADO_EXIGE_REVISAO` | `false` | `true` esconde pendentes da busca |
 | `FOTON_OAUTH_ACCESS_SEGUNDOS` | `600` | vida do access token |
 | `FOTON_OAUTH_REFRESH_DIAS` | `30` | vida do refresh (`0` = sem expiração) |
-| `FOTON_OAUTH_REGISTRO_ABERTO` | `false` | registro dinâmico de clientes |
-| `HF_TOKEN` | vazio | token de leitura do Hugging Face (evita 429 no download do modelo) |
+| `FOTON_OAUTH_REGISTRO` | `fechado` | registro dinâmico: `fechado`, `aprovacao` (admin aprova no portal; usado na VPS e na WSL) ou `aberto` (só teste). Sem ela, o antigo `FOTON_OAUTH_REGISTRO_ABERTO=true` vale `aberto` |
+| `FOTON_LIMPEZA_HORAS` | `24` | intervalo da limpeza automática do banco (`0` desliga) |
+| `FOTON_AUDITORIA_DIAS` | `365` | quanto a auditoria guarda (`0` = para sempre) |
+| `FOTON_MODELO_OFFLINE` | `false` | `true` = nunca baixa o modelo, só usa o cache |
+| `HF_TOKEN` | vazio | token de leitura do Hugging Face, só para baixar o modelo (o Fóton usa o cache primeiro) |
 
 Ao criar uma variável nova: campo em `Config`, leitura em `do_ambiente`, linha comentada
 no `.env.example`, linha nesta tabela.
@@ -56,8 +59,10 @@ no `.env.example`, linha nesta tabela.
 | `gerar-token` | token aleatório para o modo legado |
 | `usuario criar <email> --nome [--acesso --cofres --admin]` | cria ou troca a senha (pedida no terminal) |
 | `usuario editar <email> [--nome --papel --acesso]`, `usuario listar`, `usuario desativar <email>` | contas |
-| `cliente criar <client_id> --nome --redirect <uri> [...]`, `cliente listar`, `cliente desativar` | clientes OAuth |
+| `cliente criar <client_id> --nome --redirect <uri> [...]`, `cliente listar`, `cliente aprovar <id>`, `cliente desativar <id>` | clientes OAuth (desativar um aguardando = recusar) |
 | `conexao listar [email]`, `conexao revogar <id>` | conexões OAuth |
 | `auditoria [--limite]` | últimas ações |
+| `limpar [--auditoria-dias N]` | limpeza manual (a automática roda dentro do `servir`) |
+| `diagnostico` | configuração efetiva sem segredos e alertas; compare WSL e VPS |
 
 Na VPS ou na WSL, prefixe com `docker compose exec foton`.

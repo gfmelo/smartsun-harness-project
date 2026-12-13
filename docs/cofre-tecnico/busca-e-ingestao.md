@@ -3,7 +3,7 @@ id: busca-e-ingestao
 titulo: Busca e ingestão (RAG)
 tipo: fluxo
 status: publicado
-versao_foton: "0.3"
+versao_foton: "0.4"
 atualizado_em: "2026-12-13"
 fontes: [src/foton/ingestao.py, src/foton/leitores.py, src/foton/trechos.py, src/foton/embeddings.py, src/foton/base.py]
 relacionados: [modelo-de-dados, ferramentas-mcp, acesso-e-permissoes]
@@ -41,7 +41,8 @@ minúsculas, sem acento, hífen no lugar de espaços (`Contas a Pagar` → `cont
 
 - Produção: `FastEmbedder` com `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`
   (384 dimensões, CPU, ONNX). Baixado do Hugging Face na primeira execução para
-  `/dados/cache/fastembed`. Anônimo pode dar HTTP 429: use `HF_TOKEN` ou copie o cache.
+  `/dados/cache/fastembed`. Anônimo pode dar HTTP 429: use `HF_TOKEN` ou copie o cache. O `FastEmbedder` tenta o cache
+  primeiro (`local_files_only=True`) e só baixa se faltar; `FOTON_MODELO_OFFLINE=true` proíbe o download.
 - Testes: `FOTON_MODELO_EMBEDDINGS=hash` usa `HashEmbedder` (determinístico, sem rede, sem significado).
 
 ## Busca híbrida (`Base.buscar`)

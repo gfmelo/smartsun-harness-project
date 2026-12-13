@@ -22,7 +22,7 @@ Funcionalidade nova → MINOR; correção → PATCH.
    subir e para onde.
 7. Com o ok: push do branch, tag `vX.Y.Z` e, se for para a `main`, PR com o resumo do histórico.
 8. **Implantação:** WSL (skill `validar-na-wsl`) antes da VPS. Na VPS:
-   `cd ~/foton && git pull && docker compose --profile https up -d --build`, depois `curl /saude`
+   `cd ~/foton && deploy/backup.sh && git pull && docker compose up -d --build`, depois `curl /saude`
    deve mostrar a versão nova. Mudança de esquema: rode `deploy/backup.sh` antes.
 
 ## Nunca

@@ -1,29 +1,40 @@
-# Sobe o Fóton (e, opcionalmente, o Caddy para HTTPS).
-#   docker compose up -d                      -> só o Fóton em 127.0.0.1:8000
-#   docker compose --profile https up -d      -> Fóton + Caddy com HTTPS automático
+# Mesmo arquivo na WSL de validação e na VPS: o que muda entre os dois é só o .env
+# (ver a tabela em docs/VALIDACAO-LOCAL.md).
+#   docker compose up -d --build     -> Fóton + Caddy (HTTPS)
+# Na VPS o Caddy tira o certificado no Let's Encrypt; na WSL, com FOTON_DOMINIO=localhost,
+# usa a autoridade interna dele (importe a raiz no Windows, ver VALIDACAO-LOCAL.md).
+name: foton
+
 services:
   foton:
     build: .
+    image: foton:${FOTON_IMAGEM_TAG:-local}
     restart: unless-stopped
     env_file: .env
     volumes:
-      - ./dados:/dados                 # banco + cache do modelo (fazer backup desta pasta)
+      - ./dados:/dados                 # banco + cache do modelo + estrutura.yaml
       - ./conhecimento:/conhecimento:ro
     ports:
-      - "127.0.0.1:8000:8000"          # só local; acesso externo passa pelo Caddy
+      - "127.0.0.1:8000:8000"          # só local (saúde, CLI, teste de carga); acesso externo passa pelo Caddy
+    logging: &logs
+      driver: json-file
+      options: {max-size: "10m", max-file: "5"}
 
   caddy:
-    image: caddy:2
-    profiles: ["https"]
+    image: caddy:2.11.9
     restart: unless-stopped
-    env_file: .env
+    environment:
+      FOTON_DOMINIO: ${FOTON_DOMINIO:?defina FOTON_DOMINIO no .env}   # só o domínio, sem os segredos do .env
     ports:
       - "80:80"
       - "443:443"
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
+      - caddy_data:/data               # certificados (Let's Encrypt ou autoridade interna)
+      - caddy_config:/config
     depends_on: [foton]
+    logging: *logs
 
 volumes:
   caddy_data:
+  caddy_config:

@@ -541,7 +541,13 @@ async function carregarAdmin() {
       try { await api('/admin/conexoes/' + encodeURIComponent(b.dataset.arev), {method: 'DELETE'}); toast('Conexão revogada'); carregarAdmin(); } catch (e) { toast(e.message); }
     });
     clientes = clis;
-    $('#clilista').innerHTML = clis.length ? clis.map(c => `<tr><td><b>${esc(c.nome)}</b>${c.cadastro === 'automatico' ? '<br><span class="tag am">Registrou-se sozinho</span>' : ''}</td><td><code>${esc(c.client_id)}</code></td><td>${(c.redirect_uris || []).map(u => `<code>${esc(u)}</code>`).join('<br>')}</td><td>${c.ativo ? '<span class="st-ok">Ativo</span>' : '<span class="st-off">Desativado</span>'}</td><td><div class="row"><button class="btn sm" data-ced="${esc(c.client_id)}">Editar</button>${c.ativo ? `<button class="btn sm" data-cdes="${esc(c.client_id)}">Desativar</button>` : ''}</div></td></tr>`).join('') : '<tr><td colspan="5" class="muted">Nenhum aplicativo cadastrado. Sem isso, nenhum agente consegue pedir acesso.</td></tr>';
+    const sit = c => c.situacao === 'aguardando' ? '<span class="tag am">Aguardando aprovação</span>' : c.ativo ? '<span class="st-ok">Ativo</span>' : '<span class="st-off">Desativado</span>';
+    $('#clilista').innerHTML = clis.length ? clis.map(c => `<tr><td><b>${esc(c.nome)}</b>${c.cadastro === 'automatico' ? '<br><span class="tag am">Registrou-se sozinho</span>' : ''}</td><td><code>${esc(c.client_id)}</code></td><td>${(c.redirect_uris || []).map(u => `<code>${esc(u)}</code>`).join('<br>')}</td><td>${sit(c)}</td><td><div class="row">${c.ativo ? '' : `<button class="btn sm" data-capr="${esc(c.client_id)}">${c.situacao === 'aguardando' ? 'Aprovar' : 'Reativar'}</button>`}<button class="btn sm" data-ced="${esc(c.client_id)}">Editar</button>${c.situacao === 'desativado' ? '' : `<button class="btn sm" data-cdes="${esc(c.client_id)}">${c.situacao === 'aguardando' ? 'Recusar' : 'Desativar'}</button>`}</div></td></tr>`).join('') : '<tr><td colspan="5" class="muted">Nenhum aplicativo cadastrado. Sem isso, nenhum agente consegue pedir acesso.</td></tr>';
+    $$('#clilista [data-capr]').forEach(b => b.onclick = async () => {
+      const c = clientes.find(x => x.client_id === b.dataset.capr);
+      if (!await confirmar('Aprovar aplicativo', `${esc(c.nome)} poderá pedir login às pessoas. Confira se as URIs de retorno são do aplicativo que você espera:<br>${(c.redirect_uris || []).map(u => `<code>${esc(u)}</code>`).join('<br>')}`, 'Aprovar')) return;
+      try { await api('/admin/clientes/' + encodeURIComponent(c.client_id) + '/aprovar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}); toast('Aplicativo aprovado'); carregarAdmin(); } catch (e) { toast(e.message); }
+    });
     $$('#clilista [data-ced]').forEach(b => b.onclick = () => formCliente(clientes.find(c => c.client_id === b.dataset.ced)));
     $$('#clilista [data-cdes]').forEach(b => b.onclick = async () => {
       if (!await confirmar('Desativar aplicativo', 'Ninguém mais consegue autorizar este aplicativo, e as conexões dele param de funcionar.', 'Desativar')) return;
@@ -549,7 +555,7 @@ async function carregarAdmin() {
     });
   } catch (e) { $('#ulista').innerHTML = `<tr><td colspan="6" class="erro">${esc(e.message)}</td></tr>`; }
 }
-const ACOES = {'usuario.criar': 'Criou usuário', 'usuario.editar': 'Alterou usuário', 'cliente.salvar': 'Salvou aplicativo', 'cliente.desativar': 'Desativou aplicativo', 'conexao.revogar': 'Revogou conexão', 'oauth.autorizar': 'Autorizou agente', 'oauth.negar': 'Negou agente'};
+const ACOES = {'usuario.criar': 'Criou usuário', 'usuario.editar': 'Alterou usuário', 'cliente.salvar': 'Salvou aplicativo', 'cliente.desativar': 'Desativou aplicativo', 'cliente.aprovar': 'Aprovou aplicativo', 'cliente.registrar': 'Aplicativo se registrou', 'conexao.revogar': 'Revogou conexão', 'oauth.autorizar': 'Autorizou agente', 'oauth.negar': 'Negou agente'};
 $('#audet').addEventListener('toggle', async e => {
   if (!e.target.open) return;
   try { const r = await api('/admin/auditoria'); $('#aulista').innerHTML = r.map(a => `<tr><td>${quando(a.quando || a.criado_em || a.em)}</td><td>${esc(a.ator)}</td><td>${esc(ACOES[a.acao] || a.acao)}</td><td>${esc(a.alvo || '')}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nada registrado.</td></tr>'; }

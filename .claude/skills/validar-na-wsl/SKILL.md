@@ -29,11 +29,13 @@ git pull --no-rebase origin <branch-da-mudanca>
 docker compose up -d --build
 docker compose logs --tail 50 foton
 curl -s http://127.0.0.1:8000/saude                # {"ok":true,"versao":...}
+curl -sk https://localhost/saude                   # mesmo resultado pelo Caddy (igual à VPS)
+docker compose exec foton foton diagnostico        # sem linhas ATENÇÃO
 docker compose exec foton foton estrutura
 docker compose exec foton foton buscar "conciliação bancária"
 ```
 
-Depois, no navegador do Windows: `http://localhost:8000` (login, mapa, busca) e, se a mudança
+Depois, no navegador do Windows: `https://localhost` (login, mapa, busca) e, se a mudança
 for no MCP ou no OAuth, no Claude Code: `/mcp` → `foton` → Authenticate → chamar `identidade`.
 
 ## 3. Checklist (marque só o que a mudança afeta, mais saúde e login)
@@ -54,5 +56,6 @@ e tire de `lacunas-e-pendencias.md` o que foi validado. Aprendizados `[carga]` p
 
 ## Problemas comuns
 
-429 do Hugging Face → `HF_TOKEN` ou copiar `dados/cache/fastembed`. Cookie não pega → `FOTON_COOKIE_SEGURO=false`
-na WSL. `permission denied` em dados → `sudo chown -R 1000:1000 dados`.
+429 do Hugging Face → `HF_TOKEN` ou copiar `dados/cache/fastembed`. Cookie não pega → abrir por `https://localhost`, não pela porta 8000
+(nunca desligue `FOTON_COOKIE_SEGURO`: a WSL é cópia da VPS). Aviso de certificado → importar a raiz do Caddy
+(passo 4 de `docs/VALIDACAO-LOCAL.md`). `permission denied` em dados → `sudo chown -R 1000:1000 dados`.

@@ -3,7 +3,7 @@ id: modelo-de-dados
 titulo: Modelo de dados (SQLite)
 tipo: referencia
 status: publicado
-versao_foton: "0.3"
+versao_foton: "0.4"
 atualizado_em: "2026-12-13"
 fontes: [src/foton/base.py]
 relacionados: [arquitetura, busca-e-ingestao, fluxo-oauth, seguranca]
@@ -43,7 +43,7 @@ O esquema é criado e migrado em `Base._criar_esquema()` a cada inicialização.
 
 | Tabela | Conteúdo |
 |---|---|
-| `oauth_clientes` | `client_id`, `nome`, `redirect_uris` (JSON, comparação exata), `ativo`, `cadastro` (`admin` ou `automatico`) |
+| `oauth_clientes` | `client_id`, `nome`, `redirect_uris` (JSON, comparação exata), `ativo`, `cadastro` (`admin` ou `automatico`), `aprovado_em`, `aprovado_por` (v0.4; situação = ativo, aguardando ou desativado) |
 | `oauth_pedidos` | pedido de `/authorize` aguardando login e consentimento (id aleatório, `params` JSON, expira em 10 min) |
 | `oauth_codigos` | `hash` (sha256 do código), `client_id`, `email`, `dados` JSON, `expira_em`; apagado ao ser trocado (uso único) |
 | `oauth_conexoes` | um consentimento = uma conexão: `client_id`, `email`, `escopos`, `resource`, `ultimo_uso`, `revogada_em` |
@@ -76,6 +76,7 @@ de subir uma versão que migra (`deploy/backup.sh`).
 
 ## Lacunas
 
-- `oauth_tokens` e `auditoria` só crescem (tokens expirados não são apagados). Com 15 bots
-  renovando a cada 10 minutos são cerca de 2 mil linhas por dia. Precisa de limpeza periódica.
+- Limpeza (`Base.limpar`, v0.4): apaga tokens vencidos ou revogados, códigos/pedidos/sessões
+  expirados, conexões revogadas há mais de 90 dias, clientes aguardando há mais de 7 dias e
+  auditoria mais velha que `FOTON_AUDITORIA_DIAS`. Roda na subida e a cada `FOTON_LIMPEZA_HORAS`.
 - A coluna `usuarios.cofres` ficou só por compatibilidade.

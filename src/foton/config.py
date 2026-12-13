@@ -17,6 +17,19 @@ def _bool(valor: str | None, padrao: bool) -> bool:
     return valor.strip().lower() in {"1", "true", "sim", "yes", "on"}
 
 
+MODOS_REGISTRO = ("fechado", "aprovacao", "aberto")
+
+
+def _modo_registro(e) -> str:
+    """FOTON_OAUTH_REGISTRO; sem ela, FOTON_OAUTH_REGISTRO_ABERTO=true (v0.3) vale 'aberto'."""
+    modo = (e.get("FOTON_OAUTH_REGISTRO") or "").strip().lower()
+    if not modo:
+        return "aberto" if _bool(e.get("FOTON_OAUTH_REGISTRO_ABERTO"), False) else "fechado"
+    if modo not in MODOS_REGISTRO:
+        raise ValueError(f"FOTON_OAUTH_REGISTRO deve ser um de {', '.join(MODOS_REGISTRO)} (veio '{modo}')")
+    return modo
+
+
 @dataclass(frozen=True)
 class Bot:
     nome: str
@@ -116,7 +129,17 @@ class Config:
     # OAuth (bots e agentes entram com o login da pessoa, ver oauth.py).
     oauth_access_segundos: int = 600        # access token curto (10 min, como no Brainiac)
     oauth_refresh_dias: int = 30            # refresh com rotação; 0 = sem expiração
-    oauth_registro_aberto: bool = False     # registro dinâmico de clientes (RFC 7591)
+    # Registro dinâmico de clientes (RFC 7591):
+    #   fechado   = só o admin cadastra (padrão)
+    #   aprovacao = o aplicativo se registra sozinho, mas fica parado até um admin aprovar no portal
+    #   aberto    = registrou, já pode pedir login (só para teste)
+    oauth_registro: str = "fechado"
+    # Manutenção: tokens vencidos/revogados, pedidos e códigos velhos saem do banco a cada
+    # `limpeza_horas`; a auditoria guarda `auditoria_dias` (0 = para sempre).
+    limpeza_horas: int = 24
+    auditoria_dias: int = 365
+    # true = nunca baixa o modelo: usa só o cache (dados/cache/fastembed). Ver DEPLOY.md.
+    modelo_offline: bool = False
     # Quantos cálculos de embedding rodam ao mesmo tempo.
     embeddings_simultaneos: int = 2
     # Portal web (pessoas). URL pública mostrada nas telas de conexão, ex.:
@@ -130,6 +153,11 @@ class Config:
     estrutura: Path | None = None
     # Cookie só por HTTPS (desligue apenas em teste local sem HTTPS).
     cookie_seguro: bool = True
+
+    @property
+    def oauth_registro_aberto(self) -> bool:
+        """O endpoint /register existe (modos aprovacao e aberto)."""
+        return self.oauth_registro in ("aprovacao", "aberto")
 
     @property
     def url_oauth(self) -> str:
@@ -155,7 +183,10 @@ class Config:
             embeddings_simultaneos=int(e.get("FOTON_EMBEDDINGS_SIMULTANEOS", cls.embeddings_simultaneos)),
             oauth_access_segundos=int(e.get("FOTON_OAUTH_ACCESS_SEGUNDOS", cls.oauth_access_segundos)),
             oauth_refresh_dias=int(e.get("FOTON_OAUTH_REFRESH_DIAS", cls.oauth_refresh_dias)),
-            oauth_registro_aberto=_bool(e.get("FOTON_OAUTH_REGISTRO_ABERTO"), False),
+            oauth_registro=_modo_registro(e),
+            limpeza_horas=int(e.get("FOTON_LIMPEZA_HORAS", cls.limpeza_horas)),
+            auditoria_dias=int(e.get("FOTON_AUDITORIA_DIAS", cls.auditoria_dias)),
+            modelo_offline=_bool(e.get("FOTON_MODELO_OFFLINE"), False),
             url_publica=e.get("FOTON_URL_PUBLICA", ""),
             cofres_previstos=_lista(e.get("FOTON_COFRES_PREVISTOS")) or ["administrativo", "comercial", "diretoria"],
             cookie_seguro=_bool(e.get("FOTON_COOKIE_SEGURO"), True),

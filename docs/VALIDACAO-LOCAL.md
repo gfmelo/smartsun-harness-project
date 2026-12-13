@@ -1,151 +1,159 @@
-# Validação local do Fóton numa VM
+# Validação local do Fóton (WSL `harness-vps`)
 
-Primeira etapa antes da VPS: rodar servidor MCP + portal numa VM com a mesma
-configuração (4 vCPU, 8 GB), **sem domínio e sem HTTPS**, acessando só pela
-própria máquina. As senhas você digita só no terminal da VM.
+A WSL é uma **cópia da VPS**: mesmo `docker-compose.yml`, mesma imagem (Python e
+dependências com versão fixa), Caddy com HTTPS, cookie seguro, OAuth com aprovação do
+admin e o mesmo `.env` com outro domínio. Tudo o que passar aqui deve passar na VPS.
+As senhas você digita só no terminal.
 
-O que muda em relação ao [deploy na VPS](DEPLOY.md):
+## O que muda entre WSL e VPS
 
-| | VM local | VPS |
-|---|---|---|
-| Endereço | `http://localhost:8000` (túnel SSH) | `https://<DOMINIO>` |
-| HTTPS / Caddy | não usa | usa (`--profile https`) |
-| `FOTON_COOKIE_SEGURO` | `false` | `true` |
-| `FOTON_HOSTS_PERMITIDOS` | vazio | o domínio |
-| Firewall | não precisa abrir 80/443 | abre 80/443 |
+Só isto. Qualquer outra diferença é erro de configuração (confira com `foton diagnostico`).
 
-### Se a VM for uma distribuição WSL (Windows)
+| | WSL (validação) | VPS (HostGator) | Por quê |
+|---|---|---|---|
+| `FOTON_DOMINIO` | `localhost` | `foton.<dominio>` | não há domínio público na WSL |
+| `FOTON_URL_PUBLICA` | `https://localhost` | `https://<DOMINIO>` | idem |
+| `FOTON_HOSTS_PERMITIDOS` | `localhost,127.0.0.1:*` | `<DOMINIO>,127.0.0.1:*` | idem |
+| Certificado HTTPS | autoridade interna do Caddy (importar a raiz no Windows) | Let's Encrypt | Let's Encrypt exige domínio público |
+| Firewall | nenhum (WSL só é vista pelo Windows) | ufw/firewalld com SSH, 80, 443 | VPS exposta à internet |
+| Usuário Linux | `glauc` | `foton` | máquina diferente |
+| Backup do provedor | não há | painel HostGator | só na VPS |
+| Recursos | `.wslconfig` com 4 CPUs e 8 GB (recomendado) | 4 vCPU, 8 GB | imitar a VPS |
+| Clientes OAuth com URI fixa | os mesmos | os mesmos | `foton cliente criar` igual nos dois |
 
-- Trabalhe em `~` (ex.: `cd ~`), nunca em `/mnt/c/...`: o disco do Windows é lento e
-  muda permissões.
-- Ubuntu 24.04 no WSL já vem com systemd. Confira: `ps -p 1 -o comm=` deve mostrar `systemd`.
-  Se não, crie `/etc/wsl.conf` com `[boot]` e `systemd=true` e rode `wsl --shutdown` no PowerShell.
-- Use o Docker instalado **dentro** da WSL (passo 1). Se o Docker Desktop estiver com
-  integração WSL ligada para esta distro, `docker version` já funciona e o passo de instalação
-  pode ser pulado.
-- O WSL encaminha `localhost`: abra `http://localhost:8000` direto no navegador do Windows,
-  sem túnel SSH (passo 5).
-- Para imitar a VPS (4 vCPU, 8 GB), opcional: em `C:\Users\<você>\.wslconfig` coloque
-  `[wsl2]`, `memory=8GB`, `processors=4` e rode `wsl --shutdown`.
+Iguais nos dois: `FOTON_COOKIE_SEGURO=true`, `FOTON_OAUTH_REGISTRO=aprovacao`,
+`FOTON_TOKENS` vazio (fora do teste de carga), `FOTON_ESTRUTURA=/dados/estrutura.yaml`,
+limpeza e auditoria, modelo de embeddings e cache, backup por `deploy/backup.sh` + cron.
+
+### Preparar a WSL (uma vez)
+
+- Trabalhe em `~` (ex.: `cd ~/foton`), nunca em `/mnt/c/...`.
+- Ubuntu 24.04 no WSL já vem com systemd: `ps -p 1 -o comm=` deve mostrar `systemd`.
+- Use o Docker instalado **dentro** da WSL.
+- Para imitar a VPS: em `C:\Users\<você>\.wslconfig` coloque `[wsl2]`, `memory=8GB`,
+  `processors=4` e rode `wsl --shutdown` no PowerShell.
+- O WSL encaminha `localhost`: `https://localhost` abre direto no navegador do Windows.
+  As portas 80 e 443 do Windows precisam estar livres (IIS, Skype antigo etc. ocupam).
 
 ---
 
-## 1. Na VM: Docker e código
-
-A VM precisa de internet (imagens Docker e o modelo de embeddings, ~500 MB).
+## 1. Código no mesmo commit que irá para a VPS
 
 ```bash
-cat /etc/os-release                         # para saber qual sistema é
-curl -fsSL https://get.docker.com | sudo sh
-sudo usermod -aG docker $USER && newgrp docker
-docker run --rm hello-world
-
-git clone https://github.com/gfmelo/smartsun-harness-project.git ~/foton && cd ~/foton
-git checkout claude/project-thread-o5smsh
-git -c user.name=local -c user.email=local@local pull --no-rebase --no-edit origin claude/project-thread-ljgd00   # junta o portal
+cd ~/foton
+git fetch origin <BRANCH_DE_DEPLOY> && git checkout -B deploy FETCH_HEAD
+git rev-parse --short HEAD          # anote: a VPS deve rodar este mesmo commit
 mkdir -p dados conhecimento && sudo chown -R 1000:1000 dados
-cp .env.example .env && chmod 600 .env
 ```
 
-(Quando servidor e portal estiverem juntos na `main`, basta `git checkout main`.)
+## 2. `.env`
 
-## 2. Estrutura dos cofres e `.env`
-
-Copie `estrutura.yaml` (arquivos do projeto) para `~/foton/dados/estrutura.yaml`.
+Se já existe um `.env` antigo, guarde-o (`cp .env .env.antigo`) e recomece do modelo:
 
 ```bash
-docker compose build
+cp .env.example .env && chmod 600 .env && nano .env
 ```
-
-No `.env` (`nano .env`):
 
 ```ini
-FOTON_TOKENS=
-FOTON_DOMINIO=
-FOTON_HOSTS_PERMITIDOS=
-FOTON_URL_PUBLICA=http://localhost:8000
+FOTON_DOMINIO=localhost
+FOTON_URL_PUBLICA=https://localhost
+FOTON_HOSTS_PERMITIDOS=localhost,127.0.0.1:*
+FOTON_COOKIE_SEGURO=true
 FOTON_ESTRUTURA=/dados/estrutura.yaml
-FOTON_COFRES_PREVISTOS=administrativo,comercial,diretoria
-FOTON_COOKIE_SEGURO=false
-FOTON_COFRE_PADRAO=administrativo
+FOTON_OAUTH_REGISTRO=aprovacao
+FOTON_TOKENS=
 ```
+
+`estrutura.yaml` (arquivos do projeto) vai em `~/foton/dados/estrutura.yaml`. O cache
+do modelo já está em `dados/cache/fastembed` desde a primeira validação.
 
 ## 3. Subir
 
 ```bash
-docker compose up -d --build                 # sem --profile https
-docker compose logs -f foton                 # 1a vez: baixa o modelo; Ctrl+C para sair
-curl -s http://127.0.0.1:8000/saude          # {"ok":true,...}
+docker compose down                         # derruba a versão antiga (os dados ficam)
+docker compose up -d --build                # Fóton + Caddy
+docker compose ps                           # foton (healthy) e caddy (running)
+docker compose exec foton foton diagnostico # sem linhas ATENÇÃO
+curl -s http://127.0.0.1:8000/saude         # {"ok":true,"versao":"0.4.0"}
+curl -sk https://localhost/saude            # mesma resposta, agora pelo Caddy
 ```
 
-> **Se o modelo não baixar (HTTP 429 do Hugging Face):** o download anônimo pode ser
-> limitado e o contêiner fica reiniciando. Saídas: (a) crie um token de leitura grátis em
-> huggingface.co e coloque `HF_TOKEN=<token>` no `.env`; ou (b) copie a pasta
-> `dados/cache/fastembed` de uma máquina onde o modelo já baixou (ex.: a VM de validação).
+## 4. Confiar no certificado local no Windows
 
-## 4. Sua conta e documentos
+O Caddy cria uma autoridade própria para `localhost`. Exporte a raiz para o Windows:
 
 ```bash
-docker compose exec foton foton usuario criar <SEU_EMAIL> --nome "Glaucio"   # senha no terminal
-cp -r <pasta-com-rotinas>/administrativo ~/foton/conhecimento/
+docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt /mnt/c/foton-validacao/caddy-raiz-local.crt
+```
+
+No **PowerShell do Windows** (sem administrador; o Windows pede confirmação):
+
+```powershell
+certutil -user -addstore Root C:\foton-validacao\caddy-raiz-local.crt
+# para clientes em Node (Claude Code, OpenBot), abra um terminal novo depois disto:
+setx NODE_EXTRA_CA_CERTS C:\foton-validacao\caddy-raiz-local.crt
+```
+
+Feche e abra o navegador e acesse `https://localhost`: cadeado sem aviso.
+Para desfazer: `certutil -user -delstore Root "Caddy Local Authority"`.
+
+## 5. Conta e documentos
+
+```bash
+docker compose exec foton foton usuario listar
+# se ainda não tiver conta: docker compose exec foton foton usuario criar <SEU_EMAIL> --nome "Glaucio" --admin
 docker compose exec foton foton ingerir /conhecimento
 docker compose exec foton foton estrutura
+docker compose exec foton foton buscar "como fazer a conciliação bancária"
 ```
 
 Pasta das rotinas: `conhecimento/administrativo/<financeiro|fiscal>/<atribuição>/arquivo.md`.
 
-## 5. Abrir o portal no seu computador
+## 6. OAuth: OpenBot com aprovação do admin
 
-A porta 8000 só escuta dentro da VM. Do **seu computador**, abra um túnel:
+1. No OpenBot, use o MCP `https://localhost/mcp` e clique em conectar.
+2. A tentativa volta com "aguardando aprovação" (`unauthorized_client`).
+3. No portal (`https://localhost`), **Conta ▾ > Usuários e acessos > Aplicativos
+   autorizados**: o OpenBot aparece como **Aguardando aprovação**. Confira a URI de
+   retorno e clique em **Aprovar**.
+4. Conecte de novo no OpenBot, entre com a sua conta e clique em **Autorizar acesso**.
+5. Peça ao bot a ferramenta `identidade`: deve mostrar o seu e-mail e os escopos.
 
-```bash
-ssh -L 8000:127.0.0.1:8000 <usuario>@<IP_DA_VM>
-```
-
-Com o túnel aberto, acesse `http://localhost:8000` no navegador e entre com a
-sua conta. (Se você usa o navegador dentro da VM, não precisa de túnel.)
-
-## 6. Conectar um bot ou o Claude Code (OAuth)
-
-Os bots entram com o login de uma pessoa (ver [OAUTH.md](OAUTH.md)). Cadastre o cliente:
+Claude Code (client_id fixo):
 
 ```bash
 docker compose exec foton foton cliente criar foton-claude-code --nome "Claude Code" --redirect http://localhost:8767/callback
 ```
 
-No seu computador:
-
 ```bash
-claude mcp add-json --scope user foton '{"type":"http","url":"http://localhost:8000/mcp","oauth":{"clientId":"foton-claude-code","callbackPort":8767}}'
+claude mcp add-json --scope user foton '{"type":"http","url":"https://localhost/mcp","oauth":{"clientId":"foton-claude-code","callbackPort":8767}}'
 ```
 
-Numa sessão nova do Claude Code: `/mcp` → `foton` → **Authenticate**. O navegador
-abre o Fóton; entre com a sua conta e clique em Permitir. Depois peça ao Claude
-para chamar a ferramenta `identidade`.
+## 7. Carga com o modelo real
 
-## 7. Medir a carga com o modelo real
+Igual ao [passo 9 do DEPLOY.md](DEPLOY.md#9-medição-de-carga-com-o-modelo-real): 15
+tokens temporários em `FOTON_TOKENS`, `scripts/teste_carga.py`, depois apagar os tokens e
+rejeitar os aprendizados `[carga]`.
 
-O teste de carga usa tokens fixos (modo legado): gere 15 com `foton gerar-token`,
-coloque no `FOTON_TOKENS` como `carga0:<t0>:administrativo,...`, rode
-`docker compose up -d` e:
+## 8. Backup e restauração
 
 ```bash
-docker compose exec foton python scripts/teste_carga.py --token "<T0>,<T1>,...,<T14>" --bots 15 --chamadas 20
+~/foton/deploy/backup.sh                    # ~/backups-foton/foton-<data>.tar.gz + .sha256
+tar -tzf ~/backups-foton/foton-*.tar.gz | grep -c .env   # 0: o .env não vai no backup
+~/foton/deploy/restaurar.sh ~/backups-foton/foton-<data>.tar.gz
+~/foton/deploy/instalar-rotinas.sh          # cron diário (precisa do systemd/cron ativos na WSL)
 ```
-
-Anote `p50`, `p95` e `erros`. Depois tire os tokens de carga do `.env` e rejeite
-os aprendizados `[carga]` (`foton listar --origem aprendizado --status pendente`,
-`foton rejeitar <ID>`).
 
 ## Checklist da validação
 
-- [ ] `/saude` responde
-- [ ] login no portal com a sua conta; senha errada é recusada
-- [ ] mapa mostra Administrativo > Financeiro e Fiscal com as atribuições; Comercial e Diretoria "em breve"
+- [ ] `foton diagnostico` sem `ATENÇÃO`; só `url_publica` e `hosts_permitidos` diferem da VPS
+- [ ] `/saude` responde em `http://127.0.0.1:8000` e em `https://localhost`
+- [ ] login no portal por `https://localhost`; senha errada é recusada
+- [ ] mapa mostra Administrativo > Financeiro e Fiscal; Comercial e Diretoria "em breve"
 - [ ] busca no portal acha a rotina ingerida
-- [ ] Claude Code entra por OAuth, `identidade` mostra o seu e-mail e escopo
+- [ ] OpenBot: registro fica aguardando, admin aprova, conexão funciona, `identidade` ok
 - [ ] bot grava aprendizado só na sua atribuição; em outra, recebe erro
-- [ ] revogar a conexão (`foton conexao revogar <id>`) derruba o bot
-- [ ] aprendizado aparece como pendente; `foton aprovar` muda o status
-- [ ] teste de carga com 15 bots: 0 erros, p95 anotado
-- [ ] `deploy/backup.sh` gera o arquivo em `~/backups-foton/`
+- [ ] revogar a conexão (portal ou `foton conexao revogar <id>`) derruba o bot
+- [ ] teste de carga com 15 bots: 0 erros, p95 anotado; tokens de carga apagados depois
+- [ ] `deploy/backup.sh` gera o arquivo sem `.env`; `deploy/restaurar.sh` volta o banco
+- [ ] `foton limpar` roda sem erro

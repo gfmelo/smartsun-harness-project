@@ -19,13 +19,14 @@ portal e o cookie do portal não entra no MCP.
 
 1. Um administrador cadastra o aplicativo em **Usuários e acessos > Aplicativos
    autorizados** (client_id, nome e URIs de retorno HTTPS ou localhost) ou com
-   `foton cliente`.
+   `foton cliente`. Se o aplicativo se registra sozinho (OpenBot), ele aparece ali como
+   **Aguardando aprovação** e o admin clica em **Aprovar** (`FOTON_OAUTH_REGISTRO=aprovacao`).
 2. No cliente (Claude, Grok Bot, OpenBot…), a pessoa adiciona a URL do MCP.
 3. O cliente abre `/authorize`, que leva a `/portal/autorizar?pedido=…`. Sem
    sessão, a página pede e-mail e senha; com sessão, mostra o aplicativo, as
    permissões (`conhecimento:ler`, `conhecimento:propor`) e o acesso da pessoa.
 4. **Permitir** devolve o código ao aplicativo; **Negar** devolve `access_denied`.
-5. A pessoa vê e revoga as conexões em **Minhas conexões** (menu da engrenagem).
+5. A pessoa vê e revoga as conexões em **Minhas conexões** (botão **Conta ▾**).
    Desativar a conta derruba todas as conexões dela.
 
 ## Contas
@@ -60,7 +61,7 @@ Só administradores (`papel: admin`; o primeiro usuário criado é admin):
 | --- | --- |
 | `GET/POST /admin/usuarios`, `PATCH /admin/usuarios/{email}` | criar, editar, trocar senha, papel, acesso, ativar/desativar |
 | `GET /admin/conexoes`, `DELETE /admin/conexoes/{id}` | todas as conexões |
-| `GET/POST /admin/clientes`, `POST /admin/clientes/{id}/desativar` | aplicativos OAuth |
+| `GET/POST /admin/clientes`, `POST /admin/clientes/{id}/aprovar`, `POST /admin/clientes/{id}/desativar` | aplicativos OAuth (aprovar quem se registrou sozinho; desativar um aguardando = recusar) |
 | `GET /admin/auditoria` | registro de alterações |
 | `GET /admin/estrutura` | cofres > setores > atribuições para escolher acessos |
 
