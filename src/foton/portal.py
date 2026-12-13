@@ -1,7 +1,7 @@
 """Portal web do Fóton: a interface para pessoas (mapa, skills, agentes, docs).
 
 Separado do acesso dos bots:
-  - bots usam /mcp com token fixo (auth.AutenticacaoToken);
+  - agentes usam /mcp com acesso OAuth (PKCE) que a pessoa autoriza em /portal/autorizar;
   - pessoas entram no portal com e-mail e senha e recebem um cookie de sessão.
 
 SUPOSIÇÃO: as contas do portal são criadas pelo administrador na VPS
@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 import secrets
 import threading
 import time
@@ -182,7 +183,7 @@ description: Consultar rotinas e regras do cofre {nome_cofre} do Fóton (SmartSu
 
 # Fóton · {nome_cofre}
 
-**Rascunho v0.1.** Instalar ou colar este SKILL.md não conecta o agente ao Fóton nem concede acesso: a conexão depende do servidor MCP configurado no cliente e de um token de bot válido.
+**Rascunho v0.1.** Instalar ou colar este SKILL.md não conecta o agente ao Fóton nem concede acesso: a conexão depende do servidor MCP configurado no cliente e da autorização da pessoa no navegador (OAuth).
 
 ## Escopo
 
@@ -191,10 +192,10 @@ O cofre desta skill é fixo: `{cofre}`. Hierarquia: cofre > setor > atribuição
 ## Conexão
 
 - MCP (Streamable HTTP): `{mcp_url}`.
-- Autenticação: um token por bot, enviado como `Authorization: Bearer <token>`. O token fica no armazenamento seguro do cliente. Nunca peça, cole ou repita o token no chat, em arquivos do projeto ou nesta skill.
+- Autenticação: OAuth 2.1 com PKCE. Ao adicionar o servidor, o cliente abre o navegador; a pessoa entra no Fóton e autoriza. O agente recebe as mesmas permissões da pessoa: lê os cofres liberados e propõe aprendizados só nas atribuições dela. Nunca peça senha ou token no chat, em arquivos do projeto ou nesta skill. A pessoa revoga em Minhas conexões, no portal.
 - Depois de configurar, chame `estrutura_conhecimento()` e confira que o cofre `{cofre}` aparece. Só declare a conexão pronta depois de uma chamada real.
 
-Claude Code: `claude mcp add --scope user --transport http foton {mcp_url} --header "Authorization: Bearer $FOTON_TOKEN"` (defina `FOTON_TOKEN` no ambiente, nunca no repositório).
+Claude Code: `claude mcp add --scope user --transport http foton {mcp_url}` e depois `/mcp` para autorizar no navegador.
 
 ## Fluxo de consulta
 
@@ -241,7 +242,11 @@ def criar_portal(config: Config, base: Base) -> Starlette:
 
     def _usuario(req: Request) -> dict | None:
         valor = req.cookies.get(COOKIE)
-        return base.sessao(_sha(valor)) if valor else None
+        s = base.sessao(_sha(valor)) if valor else None
+        if not s:
+            return None
+        u = base.usuario(s["email"]) or {}
+        return {**s, "papel": u.get("papel", "membro"), "acesso": u.get("acesso")}
 
     def _pode(usuario: dict, cofre: str | None) -> bool:
         return usuario["cofres"] is None or (cofre is not None and cofre in usuario["cofres"])
@@ -285,26 +290,48 @@ def criar_portal(config: Config, base: Base) -> Starlette:
             return await autenticado(req, fn)
         return rota
 
-    # ---- sessão
-    async def entrar(req: Request):
+    def so_admin(fn):
+        async def rota(req: Request):
+            async def checar(req: Request, usuario: dict):
+                if usuario.get("papel") != "admin":
+                    return _erro("só administradores", 403)
+                return await fn(req, usuario)
+            return await autenticado(req, checar)
+        return rota
+
+    async def _corpo(req: Request) -> dict | None:
+        """Corpo JSON das rotas que alteram algo (formulário de outro site não passa)."""
         if not req.headers.get("content-type", "").startswith("application/json"):
-            return _erro("envie JSON", 415)
+            return None
         try:
-            dados = await req.json()
-            email = str(dados.get("email", "")).strip().lower()
-            senha = str(dados.get("senha", ""))
-        except (ValueError, AttributeError):
-            return _erro("pedido inválido", 400)
+            d = await req.json()
+        except ValueError:
+            return None
+        return d if isinstance(d, dict) else None
+
+    async def _conferir_credencial(req: Request, email: str, senha: str) -> tuple[dict | None, JSONResponse | None]:
+        """Confere e-mail e senha com bloqueio por tentativas. Devolve (usuário, erro)."""
         ip = req.client.host if req.client else "?"
         chaves = (f"e:{email}", f"i:{ip}")
         if tentativas.bloqueado(*chaves):
-            return _erro("muitas tentativas; espere 15 minutos", 429)
+            return None, _erro("muitas tentativas; espere 15 minutos", 429)
         u = await run_in_threadpool(base.usuario, email) if email else None
         ok = await run_in_threadpool(conferir_senha, senha, u["senha"] if u else _HASH_FALSO)
         if not (u and u["ativo"] and ok):
             tentativas.falhou(*chaves)
-            return _erro("e-mail ou senha incorretos", 401)
+            return None, _erro("e-mail ou senha incorretos", 401)
         tentativas.limpar(f"e:{email}")
+        return u, None
+
+    # ---- sessão
+    async def entrar(req: Request):
+        dados = await _corpo(req)
+        if dados is None:
+            return _erro("envie JSON", 415)
+        email, senha = str(dados.get("email", "")).strip().lower(), str(dados.get("senha", ""))
+        u, erro = await _conferir_credencial(req, email, senha)
+        if erro:
+            return erro
         valor = secrets.token_urlsafe(32)
         expira = _agora() + DURACAO_SESSAO
         await run_in_threadpool(base.criar_sessao, _sha(valor), u["email"], expira.isoformat(timespec="seconds"))
@@ -325,7 +352,8 @@ def criar_portal(config: Config, base: Base) -> Starlette:
     # ---- leitura
     async def eu(req: Request, usuario: dict):
         cofres = await run_in_threadpool(_cofres_visiveis, usuario)
-        return _json({"nome": usuario["nome"], "email": usuario["email"], "cofres": cofres, "mcp_url": _mcp_url(req)})
+        return _json({"nome": usuario["nome"], "email": usuario["email"], "papel": usuario.get("papel", "membro"),
+                      "acesso": usuario.get("acesso"), "cofres": cofres, "mcp_url": _mcp_url(req)})
 
     def _mapa(cofre: str) -> dict:
         rot = _rotulos()
@@ -405,9 +433,204 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         return PlainTextResponse(texto, media_type="text/markdown; charset=utf-8",
                                  headers={"Cache-Control": "no-store"})
 
+    # ---- OAuth: consentimento no navegador e conexões de cada pessoa
+    def _pedido_publico(p: dict) -> dict:
+        return {k: p.get(k) for k in ("id", "client_id", "cliente_nome", "escopos", "redirect_uri", "expira_em")}
+
+    async def oauth_pedido(req: Request, usuario: dict):
+        pid = (req.query_params.get("pedido") or "").strip()
+        p = await run_in_threadpool(base.oauth_pedido, pid) if pid else None
+        if not p:
+            return _erro("pedido de autorização inexistente ou vencido; volte ao aplicativo e tente de novo", 404)
+        cofres = await run_in_threadpool(_cofres_visiveis, usuario)
+        return _json({**_pedido_publico(p), "usuario": {"nome": usuario["nome"], "email": usuario["email"]},
+                      "acesso": usuario.get("acesso"), "cofres": [c for c in cofres if c["ativo"]]})
+
+    async def oauth_decidir(req: Request, usuario: dict):
+        d = await _corpo(req)
+        if d is None:
+            return _erro("envie JSON", 415)
+        pid = str(d.get("pedido") or "")
+        if not pid or not await run_in_threadpool(base.oauth_pedido, pid):
+            return _erro("pedido de autorização inexistente ou vencido", 404)
+        destino = await run_in_threadpool(base.oauth_decidir, pid, usuario["email"], bool(d.get("aprovar")))
+        if not destino:
+            return _erro("pedido de autorização inexistente ou vencido", 404)
+        return _json({"redirect": destino})
+
+    async def minhas_conexoes(req: Request, usuario: dict):
+        return _json(await run_in_threadpool(base.conexoes, usuario["email"]))
+
+    async def revogar_minha_conexao(req: Request, usuario: dict):
+        cid = req.path_params["id"]
+        ok = await run_in_threadpool(lambda: base.revogar_conexao(cid, usuario["email"], ator=usuario["email"]))
+        return _json({"ok": True}) if ok else _erro("conexão não encontrada", 404)
+
+    # ---- administração (só papel admin)
+    PAPEIS = ("admin", "membro")
+
+    def _acesso(valor) -> list[dict] | None:
+        """Lista de {cofre, setor?, atribuicao?}; None = todos os cofres."""
+        if valor is None:
+            return None
+        if not isinstance(valor, list):
+            raise ValueError("acesso inválido")
+        saida, vistos = [], set()
+        for item in valor:
+            if not isinstance(item, dict) or not normalizar(item.get("cofre")):
+                raise ValueError("cada acesso precisa de um cofre")
+            c, st, at = normalizar(item.get("cofre")), normalizar(item.get("setor")), normalizar(item.get("atribuicao"))
+            if at and not st:
+                raise ValueError("atribuição sem setor")
+            chave = (c, st, at)
+            if chave not in vistos:
+                vistos.add(chave)
+                saida.append({k: v for k, v in (("cofre", c), ("setor", st), ("atribuicao", at)) if v})
+        return saida
+
+    def _publico(u: dict) -> dict:
+        return {k: u.get(k) for k in ("email", "nome", "papel", "acesso", "cofres", "ativo", "criado_em")}
+
+    def _admins_ativos(excluir: str | None = None) -> int:
+        return sum(1 for u in base.usuarios() if u["papel"] == "admin" and u["ativo"] and u["email"] != excluir)
+
+    async def admin_usuarios(req: Request, usuario: dict):
+        us = await run_in_threadpool(base.usuarios)
+        conexoes = await run_in_threadpool(base.conexoes)
+        ativas: dict[str, int] = {}
+        for c in conexoes:
+            if c.get("ativo"):
+                ativas[c["email"]] = ativas.get(c["email"], 0) + 1
+        return _json([{**_publico(u), "conexoes_ativas": ativas.get(u["email"], 0)} for u in us])
+
+    async def admin_criar_usuario(req: Request, usuario: dict):
+        d = await _corpo(req)
+        if d is None:
+            return _erro("envie JSON", 415)
+        email, nome, senha = str(d.get("email", "")).strip().lower(), str(d.get("nome", "")).strip(), str(d.get("senha", ""))
+        papel = d.get("papel") or "membro"
+        if "@" not in email or len(email) > 200 or not nome:
+            return _erro("informe nome e e-mail válidos", 400)
+        if len(senha) < 10:
+            return _erro("a senha precisa de pelo menos 10 caracteres", 400)
+        if papel not in PAPEIS:
+            return _erro("papel inválido", 400)
+        if await run_in_threadpool(base.usuario, email):
+            return _erro("já existe um usuário com este e-mail", 409)
+        try:
+            acesso = _acesso(d.get("acesso", []))
+        except ValueError as e:
+            return _erro(str(e), 400)
+        h = await run_in_threadpool(hash_senha, senha)
+        await run_in_threadpool(lambda: base.salvar_usuario(email, nome, h, acesso=acesso, papel=papel))
+        await run_in_threadpool(base.auditar, usuario["email"], "usuario.criar", email, {"papel": papel, "acesso": acesso})
+        return _json(_publico(base.usuario(email)), 201)
+
+    async def admin_editar_usuario(req: Request, usuario: dict):
+        email = req.path_params["email"].strip().lower()
+        alvo = await run_in_threadpool(base.usuario, email)
+        if not alvo:
+            return _erro("usuário não encontrado", 404)
+        d = await _corpo(req)
+        if d is None:
+            return _erro("envie JSON", 415)
+        mud: dict[str, Any] = {}
+        if "nome" in d:
+            if not str(d["nome"]).strip():
+                return _erro("nome vazio", 400)
+            mud["nome"] = str(d["nome"]).strip()
+        if "papel" in d:
+            if d["papel"] not in PAPEIS:
+                return _erro("papel inválido", 400)
+            mud["papel"] = d["papel"]
+        if "acesso" in d:
+            try:
+                mud["acesso"] = _acesso(d["acesso"])
+            except ValueError as e:
+                return _erro(str(e), 400)
+        if "ativo" in d:
+            mud["ativo"] = bool(d["ativo"])
+        perde_admin = alvo["papel"] == "admin" and (mud.get("papel", "admin") != "admin" or mud.get("ativo") is False)
+        if perde_admin and not await run_in_threadpool(_admins_ativos, email):
+            return _erro("o Fóton precisa de pelo menos um administrador ativo", 409)
+        if "senha" in d:
+            senha = str(d["senha"])
+            if len(senha) < 10:
+                return _erro("a senha precisa de pelo menos 10 caracteres", 400)
+            h = await run_in_threadpool(hash_senha, senha)
+            # salvar_usuario troca a senha e encerra as sessões abertas da pessoa
+            await run_in_threadpool(lambda: base.salvar_usuario(
+                email, mud.get("nome", alvo["nome"]), h, acesso=mud.get("acesso", alvo["acesso"]),
+                papel=mud.get("papel", alvo["papel"])))
+        if mud:
+            await run_in_threadpool(lambda: base.atualizar_usuario(email, **mud))
+        detalhes = {k: v for k, v in mud.items()} | ({"senha": "trocada"} if "senha" in d else {})
+        await run_in_threadpool(base.auditar, usuario["email"], "usuario.editar", email, detalhes)
+        return _json(_publico(base.usuario(email)))
+
+    async def admin_conexoes(req: Request, usuario: dict):
+        return _json(await run_in_threadpool(base.conexoes))
+
+    async def admin_revogar_conexao(req: Request, usuario: dict):
+        cid = req.path_params["id"]
+        ok = await run_in_threadpool(lambda: base.revogar_conexao(cid, ator=usuario["email"]))
+        return _json({"ok": True}) if ok else _erro("conexão não encontrada", 404)
+
+    async def admin_clientes(req: Request, usuario: dict):
+        return _json(await run_in_threadpool(base.oauth_clientes))
+
+    async def admin_salvar_cliente(req: Request, usuario: dict):
+        d = await _corpo(req)
+        if d is None:
+            return _erro("envie JSON", 415)
+        cid, nome = str(d.get("client_id", "")).strip(), str(d.get("nome", "")).strip()
+        uris = d.get("redirect_uris")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{2,63}", cid) or not nome:
+            return _erro("client_id (minúsculas, números, . _ -, 3 a 64) e nome são obrigatórios", 400)
+        if isinstance(uris, str):
+            uris = [u.strip() for u in uris.splitlines() if u.strip()]
+        if not isinstance(uris, list) or not uris or not all(isinstance(u, str) for u in uris):
+            return _erro("informe pelo menos uma URI de retorno", 400)
+        for u in uris:
+            if not (u.startswith("https://") or re.match(r"http://(localhost|127\.0\.0\.1)(:\d+)?/", u)):
+                return _erro(f"URI de retorno precisa ser HTTPS ou localhost: {u}", 400)
+        await run_in_threadpool(lambda: base.salvar_oauth_cliente(cid, nome, uris, ativo=True))
+        await run_in_threadpool(base.auditar, usuario["email"], "cliente.salvar", cid, {"nome": nome, "redirect_uris": uris})
+        return _json({"ok": True}, 201)
+
+    async def admin_desativar_cliente(req: Request, usuario: dict):
+        cid = req.path_params["id"]
+        ok = await run_in_threadpool(base.desativar_oauth_cliente, cid)
+        if ok:
+            await run_in_threadpool(base.auditar, usuario["email"], "cliente.desativar", cid, None)
+        return _json({"ok": True}) if ok else _erro("cliente não encontrado", 404)
+
+    async def admin_auditoria(req: Request, usuario: dict):
+        return _json(await run_in_threadpool(base.auditoria, 200))
+
+    def _estrutura_completa() -> list[dict]:
+        """Cofres > setores > atribuições (banco + estrutura declarada), para escolher acessos."""
+        rot = _rotulos()
+        cofres = {normalizar(c) for c in config.cofres_previstos} | set(declarada.cofres())
+        cofres |= {c["cofre"] for c in base.estrutura()}
+        saida = []
+        for c in sorted(x for x in cofres if x):
+            m = _mapa(c)
+            saida.append({"cofre": c, "nome": m["nome"], "setores": [
+                {"setor": st["setor"], "nome": st["nome"], "atribuicoes": [
+                    {"atribuicao": a["atribuicao"], "nome": a["nome"]} for a in st["atribuicoes"] if a["atribuicao"]]}
+                for st in m["setores"] if st["setor"]]})
+        return saida
+
+    async def admin_estrutura(req: Request, usuario: dict):
+        return _json(await run_in_threadpool(_estrutura_completa))
+
     # ---- página
     async def pagina(_: Request):
         return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
+
+    async def autorizar(_: Request):
+        return FileResponse(WEB / "autorizar.html", headers={"Cache-Control": "no-store"})
 
     rotas = [
         Route("/", pagina),
@@ -418,6 +641,21 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         Route("/api/v1/documentos/{id}", protegido(documento)),
         Route("/api/v1/busca", protegido(busca)),
         Route("/api/v1/skill", protegido(skill)),
+        Route("/api/v1/oauth/pedido", protegido(oauth_pedido), methods=["GET"]),
+        Route("/api/v1/oauth/decidir", protegido(oauth_decidir), methods=["POST"]),
+        Route("/api/v1/conexoes", protegido(minhas_conexoes), methods=["GET"]),
+        Route("/api/v1/conexoes/{id}", protegido(revogar_minha_conexao), methods=["DELETE"]),
+        Route("/api/v1/admin/usuarios", so_admin(admin_usuarios), methods=["GET"]),
+        Route("/api/v1/admin/usuarios", so_admin(admin_criar_usuario), methods=["POST"]),
+        Route("/api/v1/admin/usuarios/{email}", so_admin(admin_editar_usuario), methods=["PATCH"]),
+        Route("/api/v1/admin/conexoes", so_admin(admin_conexoes), methods=["GET"]),
+        Route("/api/v1/admin/conexoes/{id}", so_admin(admin_revogar_conexao), methods=["DELETE"]),
+        Route("/api/v1/admin/clientes", so_admin(admin_clientes), methods=["GET"]),
+        Route("/api/v1/admin/clientes", so_admin(admin_salvar_cliente), methods=["POST"]),
+        Route("/api/v1/admin/clientes/{id}/desativar", so_admin(admin_desativar_cliente), methods=["POST"]),
+        Route("/api/v1/admin/auditoria", so_admin(admin_auditoria), methods=["GET"]),
+        Route("/api/v1/admin/estrutura", so_admin(admin_estrutura), methods=["GET"]),
+        Route("/portal/autorizar", autorizar),
         Mount("/portal", StaticFiles(directory=WEB), name="portal"),
     ]
     app = Starlette(routes=rotas)

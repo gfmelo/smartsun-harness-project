@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Fóton · Autorizar acesso</title>
+<link rel="icon" href="/portal/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/portal/app.css">
+</head>
+<body class="oauth">
+<main class="consent">
+ <div class="brand"><img src="/portal/favicon.svg" width="44" height="44" alt=""><div><b>Fóton</b><small>SMARTSUN ENERGIA</small></div></div>
+
+ <section class="card cbox" id="c-carregando"><p class="muted">Carregando o pedido…</p></section>
+
+ <section class="card cbox" id="c-login" hidden>
+  <span class="kick">Autorizar um agente</span>
+  <h1>Entre para continuar</h1>
+  <p class="muted">Um aplicativo pediu acesso ao Fóton em seu nome. Entre com sua conta para ver o pedido.</p>
+  <form id="flogin" novalidate>
+   <label class="fld">E-mail<input id="em" type="email" autocomplete="username" required></label>
+   <label class="fld">Senha<input id="pw" type="password" autocomplete="current-password" required></label>
+   <p class="erro" id="lerr" role="alert"></p>
+   <button class="btn pri" id="entrar" type="submit">Entrar</button>
+  </form>
+ </section>
+
+ <section class="card cbox" id="c-pedido" hidden>
+  <span class="kick">Pedido de acesso</span>
+  <h1><span id="cli"></span> quer acessar o Fóton</h1>
+  <p class="muted">Conectado como <b id="quem"></b>. <button class="lnk" id="trocar" type="button">Não é você?</button></p>
+  <h2>O aplicativo poderá</h2>
+  <ul class="perm" id="perm"></ul>
+  <h2>Dentro do que você acessa</h2>
+  <div class="chips" id="acesso"></div>
+  <p class="note">Destino depois da autorização: <code id="dest"></code></p>
+  <p class="note">Você pode revogar quando quiser em Minhas conexões, no portal. Sua senha não é enviada ao aplicativo.</p>
+  <p class="erro" id="perr" role="alert"></p>
+  <div class="row"><button class="btn pri" id="permitir" type="button">Permitir</button><button class="btn" id="negar" type="button">Negar</button></div>
+ </section>
+
+ <section class="card cbox" id="c-erro" hidden>
+  <span class="kick">Não foi possível continuar</span>
+  <h1>Pedido inválido</h1>
+  <p class="muted" id="emsg"></p>
+ </section>
+</main>
+<script src="/portal/autorizar.js"></script>
+</body>
+</html>

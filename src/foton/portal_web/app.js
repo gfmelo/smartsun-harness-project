@@ -9,7 +9,7 @@ const lembrar = k => { try { return localStorage.getItem(k); } catch (e) { retur
 
 const CORES = ['#3FD0C9', '#FF8A3D', '#7AA7FF', '#F27BA8', '#9BE15D', '#B79CFF', '#FFD166'];
 const CINZA = '#98A2B3';
-const TT = {mapa: [null, 'Seu grafo. Sua biblioteca. Um cofre por vez.'], skills: ['Skills', 'Seu cofre no seu agente.'], agentes: ['Agentes', 'Conhecimento com propósito.'], docs: ['Documentação', 'Conecte seu agente ao Fóton.']};
+const TT = {mapa: [null, 'Seu grafo. Sua biblioteca. Um cofre por vez.'], skills: ['Skills', 'Seu cofre no seu agente.'], agentes: ['Agentes', 'Conhecimento com propósito.'], docs: ['Documentação', 'Conecte seu agente ao Fóton.'], conexoes: ['Conexões', 'Os agentes que você autorizou.'], usuarios: ['Usuários', 'Quem acessa o quê.']};
 
 let eu = null, cofre = null, mapa = null;
 
@@ -61,6 +61,7 @@ $$('.sair').forEach(b => b.onclick = async () => { try { await api('/sessao', {m
 async function carregarEu() {
   eu = await api('/eu');
   $('#unome').textContent = eu.nome;
+  $$('.so-admin').forEach(e => e.hidden = eu.papel !== 'admin');
   $$('.mcpurl').forEach(e => e.textContent = eu.mcp_url);
   $$('.saude').forEach(e => e.textContent = eu.mcp_url.replace(/\/mcp$/, '/saude'));
   $('#cofres').innerHTML = eu.cofres.map(c => `<button class="cofre" ${c.ativo ? '' : 'aria-disabled="true"'} data-c="${esc(c.cofre)}"><span class="ic"><svg width="20" height="20"><use href="#logo"/></svg></span><h3>${esc(c.nome)}</h3><p>${c.ativo ? `${c.setores} ${c.setores === 1 ? 'setor' : 'setores'} · ${c.documentos} ${c.documentos === 1 ? 'documento' : 'documentos'}` : 'Ainda sem setores.'}</p><span class="go">${c.ativo ? 'Explorar ' + esc(c.nome) + ' →' : 'Em breve'}</span></button>`).join('') || '<p class="muted">Sua conta ainda não tem acesso a nenhum cofre.</p>';
@@ -92,7 +93,10 @@ async function route() {
   $$('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === h));
   $('#sttl').textContent = TT[h][1];
   titulo(h);
+  if (h === 'usuarios' && eu.papel !== 'admin') { location.hash = 'mapa'; return; }
   if (!mapa) await carregarMapa();
+  if (h === 'conexoes') carregarConexoes();
+  if (h === 'usuarios') carregarAdmin();
   if (h === 'mapa') requestAnimationFrame(() => { size(); if (!fitted) { fit(); fitted = 1; } acordar(); });
   window.scrollTo(0, 0);
 }
@@ -441,7 +445,7 @@ function skills() {
   const atrs = N.filter(n => n.t === 'atr');
   $('#skgrid').innerHTML = atrs.map(a => { const n = E.filter(e => e[0] === a && e[1].t === 'doc').length; return `<div class="card sk"><span class="tag" style="color:${a.cor};align-self:flex-start">${esc(a.set.nome)}</span><h3>${esc(a.nome)}</h3><p>${n} ${n === 1 ? 'rotina documentada' : 'rotinas documentadas'}</p><div class="row"><span class="tag">Sem skill própria</span></div></div>`; }).join('') || '<p class="muted">Nenhuma atribuição neste cofre ainda.</p>';
 }
-$('#steps').innerHTML = [['Pegue a skill do cofre', 'Copie o SKILL.md, gerado com os setores atuais do cofre.'], ['Entregue a skill ao agente', 'Cole o conteúdo na conversa ou instale como skill no cliente.'], ['Conecte o MCP', 'Cadastre a URL do servidor no cliente com o token do seu bot.'], ['Confirme o acesso', 'Peça ao agente para chamar estrutura_conhecimento antes de consultar.']].map(([h, p], i) => `<div class="card step"><span class="n">0${i + 1}</span><div><h3>${h}</h3><p>${p}</p></div></div>`).join('');
+$('#steps').innerHTML = [['Pegue a skill do cofre', 'Copie o SKILL.md, gerado com os setores atuais do cofre.'], ['Entregue a skill ao agente', 'Cole o conteúdo na conversa ou instale como skill no cliente.'], ['Conecte o MCP', 'Adicione a URL do servidor no cliente e autorize no navegador com sua conta.'], ['Confirme o acesso', 'Peça ao agente para chamar estrutura_conhecimento antes de consultar.']].map(([h, p], i) => `<div class="card step"><span class="n">0${i + 1}</span><div><h3>${h}</h3><p>${p}</p></div></div>`).join('');
 const PR = {
   nova: ['Rotina nova', 'Organize uma rotina que ainda não está na base, seção por seção.', (a, o) => `Use a skill foton-${cofre}. Quero documentar uma rotina nova${a ? ` da atribuição "${a}"` : ''}${o ? ` com o objetivo de ${o}` : ''}.\n1. Busque no Fóton se já existe algo parecido e me mostre.\n2. Me entreviste seção por seção do modelo de rotina (12 seções), uma pergunta por vez.\n3. Monte o Markdown com o cabeçalho YAML preenchido e status "rascunho".\n4. Não grave nada no Fóton sem eu confirmar.`],
   exist: ['Rotina existente', 'Entenda a rotina atual, preserve as regras e planeje a próxima mudança.', (a, o) => `Use a skill foton-${cofre}. Quero revisar uma rotina existente${a ? ` da atribuição "${a}"` : ''}${o ? ` para ${o}` : ''}.\n1. Busque a rotina no Fóton e leia o documento inteiro.\n2. Resuma o passo a passo, as regras SEMPRE/NUNCA e as exceções, citando o documento_id.\n3. Aponte lacunas e aprendizados pendentes ligados a ela.\n4. Proponha as mudanças como aprendizado pendente, só depois do meu ok.`]
@@ -453,7 +457,7 @@ function prompts() {
   $$('[data-tg]').forEach(b => b.onclick = () => b.closest('.pc').classList.toggle('open'));
 }
 $('#pa').oninput = $('#po').oninput = prompts; prompts();
-$('#cli').innerHTML = [['Claude.ai, Desktop e Cowork', 'Conector personalizado com a URL do MCP', 'A testar'], ['Claude Code', 'claude mcp add com cabeçalho Authorization', 'A testar'], ['Grok Bot / OpenBot', 'Servidor MCP remoto com token do bot', 'Alvo da proposta'], ['Cursor, Codex e outros', 'Cliente MCP HTTP com cabeçalho', 'Sem roteiro ainda']].map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('');
+$('#cli').innerHTML = [['Claude.ai, Desktop e Cowork', 'Conector personalizado com a URL do MCP', 'A testar'], ['Claude Code', 'claude mcp add --transport http com a URL do MCP', 'A testar'], ['Grok Bot / OpenBot', 'Servidor MCP remoto com OAuth', 'Alvo da proposta'], ['Cursor, Codex e outros', 'Cliente MCP HTTP com OAuth', 'Sem roteiro ainda']].map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('');
 
 /* ---------------- agentes (conteúdo fixo; nomes sugeridos) ---------------- */
 const AG = [
@@ -464,8 +468,8 @@ const AG = [
 $('#ags').innerHTML = AG.map(([r, n, d, t, art]) => `<div class="card agc"><svg viewBox="0 0 400 340" role="img" aria-label="Emblema de ${n}"><rect width="400" height="340" fill="#0b0e14"/>${Array.from({length: 40}, (_, i) => `<circle cx="${(i*97)%400}" cy="${(i*53)%340}" r="${i%5 ? .8 : 1.4}" fill="#F7F4EC" opacity=".35"/>`).join('')}${art}</svg><div class="b"><span class="role">${r}</span><h3>${n}</h3><p>${d}</p><span class="tag" style="width:max-content">${t}</span><div class="row"><span class="note">A configurar</span></div></div></div>`).join('');
 
 /* ---------------- docs ---------------- */
-$('#dsteps').innerHTML = [['Peça o token do seu bot', 'O administrador gera um token por bot no servidor, com os cofres que ele acessa.'], ['Cadastre o MCP no cliente', 'URL do Fóton e cabeçalho Authorization com o token.'], ['Confira o contexto', 'Comece com estrutura_conhecimento e consulte só o seu cofre.']].map(([h, p], i) => `<div class="card step"><span class="n">0${i + 1}</span><div><h3>${h}</h3><p>${p}</p></div></div>`).join('');
-$('#asteps').innerHTML = [['Cadastro', 'O administrador cria o token do bot na VPS (FOTON_TOKENS). Não há cadastro automático.'], ['Configurar', 'O token vai no armazenamento seguro do cliente. Nunca no chat, no Git ou na skill.'], ['Usar', 'O servidor identifica o bot pelo token, limita os cofres e registra quem gravou cada aprendizado.']].map(([h, p], i) => `<div class="card step"><span class="n">0${i + 1}</span><div><h3>${h}</h3><p>${p}</p></div></div>`).join('');
+$('#dsteps').innerHTML = [['Adicione o Fóton no cliente', 'Use a URL do MCP. O cliente descobre sozinho como pedir acesso.'], ['Autorize no navegador', 'Entre com seu e-mail e senha do Fóton e confira as permissões antes de permitir.'], ['Confira o contexto', 'Comece com estrutura_conhecimento e consulte só o seu cofre.']].map(([h, p], i) => `<div class="card step"><span class="n">0${i + 1}</span><div><h3>${h}</h3><p>${p}</p></div></div>`).join('');
+$('#asteps').innerHTML = [['Aplicativo liberado', 'O administrador cadastra o aplicativo (client_id e URI de retorno) em Usuários e acessos.'], ['Consentimento', 'O cliente abre o navegador com PKCE; você entra e autoriza. A senha fica só no Fóton.'], ['Uso e revogação', 'O servidor sabe quem é a pessoa por trás do agente, limita os cofres e registra quem propôs cada aprendizado. Revogue em Minhas conexões.']].map(([h, p], i) => `<div class="card step"><span class="n">0${i + 1}</span><div><h3>${h}</h3><p>${p}</p></div></div>`).join('');
 $('#tools').innerHTML = [['estrutura_conhecimento', 'Mostra cofres, setores e atribuições a que o bot tem acesso, com a contagem de documentos.', '(sem argumentos)', 'leitura'], ['buscar_conhecimento', 'Busca híbrida (palavras + significado) nos trechos das rotinas.', 'pergunta, cofre?, setor?, atribuicao?, limite?, incluir_pendentes?', 'leitura'], ['ler_documento', 'Devolve o documento inteiro a partir do documento_id da busca.', 'documento_id', 'leitura'], ['listar_documentos', 'Lista os documentos, por cofre, setor, atribuição e origem.', 'cofre?, setor?, atribuicao?, origem?', 'leitura'], ['gravar_aprendizado', 'Registra exceção, correção ou atalho. Entra como pendente até revisão humana.', 'titulo, conteudo, setor, atribuicao?, cofre?, tags?, fonte?', 'escrita']].map(([n, d, a, k]) => `<div class="card tool"><h3>${n}</h3><p>${d}</p><code>${a}</code><span class="tag ${k === 'escrita' ? 'am' : 'si'}" style="width:max-content">${k}</span></div>`).join('');
 $('#campos').innerHTML = [['id', 'Identificador único, ex.: financeiro-contas-a-pagar-diario'], ['cofre', 'Cofre (padrão: administrativo)'], ['setor', 'Setor do cofre (nó do grafo)'], ['atribuicao', 'Atribuição dentro do setor (nó do grafo)'], ['responsavel / substituto', 'Quem executa e quem cobre'], ['frequencia / quando', 'Gatilho da rotina'], ['sistemas', 'ERP, bancos, e-mail'], ['autonomia_do_bot', 'consultar, sugerir ou executar_com_aprovacao'], ['status', 'rascunho, revisado ou validado']].map(r => `<tr><td><code>${r[0]}</code></td><td>${r[1]}</td></tr>`).join('');
 
@@ -473,6 +477,155 @@ $('#campos').innerHTML = [['id', 'Identificador único, ex.: financeiro-contas-a
 $$('.sub').forEach(g => g.querySelectorAll('button').forEach(b => b.onclick = () => { g.querySelectorAll('button').forEach(x => x.setAttribute('aria-selected', x === b)); $$(`.dpane[data-g=${g.dataset.g}]`).forEach(p => p.classList.toggle('on', p.dataset.s === b.dataset.s)); }));
 $$('[data-copy]').forEach(b => b.onclick = () => copy($(b.dataset.copy).textContent));
 $('#sobre').onclick = () => modal('Sobre o Fóton', '<p style="margin-bottom:10px">Fóton é a base de conhecimento dos agentes da SmartSun: rotinas documentadas pela equipe, servidas aos bots por MCP, com aprendizados revisados por pessoas.</p><p class="muted">Hierarquia: cofre › setor › atribuição › rotina.</p>');
+
+
+/* ---------------- menu de configurações ---------------- */
+const cfg = $('#cfg'), cfgmenu = $('#cfgmenu');
+cfg.onclick = e => { e.stopPropagation(); cfgmenu.hidden = !cfgmenu.hidden; cfg.setAttribute('aria-expanded', !cfgmenu.hidden); };
+addEventListener('click', () => { cfgmenu.hidden = true; cfg.setAttribute('aria-expanded', 'false'); });
+addEventListener('keydown', e => { if (e.key === 'Escape') cfgmenu.hidden = true; });
+
+const quando = iso => { if (!iso) return '—'; const d = new Date(iso); return isNaN(d) ? esc(iso) : d.toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'}); };
+const dia = iso => { if (!iso) return '—'; const d = new Date(iso); return isNaN(d) ? esc(iso) : d.toLocaleDateString('pt-BR'); };
+const ativa = c => c.ativo && !(c.expira_em && new Date(c.expira_em) < new Date());
+function situacao(c) {
+  if (!c.ativo) return '<span class="st-off">Revogada</span>';
+  if (c.expira_em && new Date(c.expira_em) < new Date()) return '<span class="st-venc">Vencida</span>';
+  return '<span class="st-ok">Ativa</span>';
+}
+const ESCOPOS = {'conhecimento:ler': 'Ler', 'conhecimento:propor': 'Propor aprendizados'};
+const escopos = c => (Array.isArray(c.escopos) ? c.escopos : String(c.escopos || '').split(/\s+/)).filter(Boolean).map(s => `<span class="tag">${esc(ESCOPOS[s] || s)}</span>`).join(' ');
+// confirmação dentro da página (o portal não usa confirm() do navegador)
+function confirmar(titulo, texto, rotulo = 'Confirmar') {
+  return new Promise(res => {
+    modal(titulo, `<p style="margin-bottom:16px">${texto}</p><div class="row"><button class="btn pri" id="cfsim">${esc(rotulo)}</button><button class="btn" id="cfnao">Cancelar</button></div>`);
+    const fim = v => { dlg.close(); res(v); };
+    $('#cfsim').onclick = () => fim(true); $('#cfnao').onclick = () => fim(false);
+    dlg.addEventListener('close', () => res(false), {once: true});
+  });
+}
+/* ---------------- minhas conexões ---------------- */
+async function carregarConexoes() {
+  $('#curl').textContent = eu.mcp_url;
+  try {
+    const cs = await api('/conexoes');
+    $('#clista').innerHTML = cs.length ? cs.map(c => `<tr><td><b>${esc(c.cliente_nome || c.client_id)}</b></td><td>${escopos(c)}</td><td>${dia(c.criado_em)}</td><td>${quando(c.ultimo_uso)}</td><td>${situacao(c)}</td><td>${ativa(c) ? `<button class="btn sm" data-rev="${esc(c.id)}">Revogar</button>` : ''}</td></tr>`).join('') : '<tr><td colspan="6" class="muted">Nenhum agente conectado ainda.</td></tr>';
+    $$('#clista [data-rev]').forEach(b => b.onclick = async () => {
+      if (!await confirmar('Revogar conexão', 'O agente perde o acesso na hora. Para voltar, ele precisa pedir autorização de novo.', 'Revogar')) return;
+      try { await api('/conexoes/' + encodeURIComponent(b.dataset.rev), {method: 'DELETE'}); toast('Conexão revogada'); carregarConexoes(); } catch (e) { toast(e.message); }
+    });
+  } catch (e) { $('#clista').innerHTML = `<tr><td colspan="6" class="erro">${esc(e.message)}</td></tr>`; }
+}
+
+/* ---------------- administração de usuários ---------------- */
+let estrutura = null, usuarios = [], clientes = [];
+function nomeAcesso(a) {
+  const c = estrutura?.find(x => x.cofre === a.cofre), s = c?.setores.find(x => x.setor === a.setor), t = s?.atribuicoes.find(x => x.atribuicao === a.atribuicao);
+  return [c?.nome || a.cofre, a.setor && (s?.nome || a.setor), a.atribuicao && (t?.nome || a.atribuicao)].filter(Boolean).join(' › ');
+}
+const chipsAcesso = u => u.acesso == null ? '<span class="tag am">Todos os cofres</span>' : u.acesso.length ? `<div class="chips">${u.acesso.map(a => `<span class="tag">${esc(nomeAcesso(a))}</span>`).join('')}</div>` : '<span class="muted">Nenhum</span>';
+async function carregarAdmin() {
+  try {
+    [estrutura, usuarios] = await Promise.all([estrutura || api('/admin/estrutura'), api('/admin/usuarios')]);
+    $('#ulista').innerHTML = usuarios.map(u => `<tr><td><b>${esc(u.nome)}</b><br><span class="note">${esc(u.email)}</span></td><td>${u.papel === 'admin' ? '<span class="tag am">Administrador</span>' : '<span class="tag">Membro</span>'}</td><td>${chipsAcesso(u)}</td><td>${u.conexoes_ativas ?? 0}</td><td>${u.ativo ? '<span class="st-ok">Ativo</span>' : '<span class="st-off">Desativado</span>'}</td><td><div class="row"><button class="btn sm" data-ed="${esc(u.email)}">Editar</button>${u.email === eu.email ? '' : `<button class="btn sm" data-at="${esc(u.email)}">${u.ativo ? 'Desativar' : 'Reativar'}</button>`}</div></td></tr>`).join('');
+    $$('#ulista [data-ed]').forEach(b => b.onclick = () => formUsuario(usuarios.find(u => u.email === b.dataset.ed)));
+    $$('#ulista [data-at]').forEach(b => b.onclick = async () => {
+      const u = usuarios.find(x => x.email === b.dataset.at);
+      if (u.ativo && !await confirmar('Desativar usuário', `${esc(u.nome)} sai do portal na hora e todos os agentes conectados por essa conta param de funcionar.`, 'Desativar')) return;
+      try { await api('/admin/usuarios/' + encodeURIComponent(u.email), {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ativo: !u.ativo})}); toast(u.ativo ? 'Usuário desativado' : 'Usuário reativado'); carregarAdmin(); } catch (e) { toast(e.message); }
+    });
+    const [cs, clis] = await Promise.all([api('/admin/conexoes'), api('/admin/clientes')]);
+    $('#aclista').innerHTML = cs.length ? cs.map(c => `<tr><td>${esc(c.email)}</td><td>${esc(c.cliente_nome || c.client_id)}</td><td>${escopos(c)}</td><td>${quando(c.ultimo_uso)}</td><td>${situacao(c)}</td><td>${ativa(c) ? `<button class="btn sm" data-arev="${esc(c.id)}">Revogar</button>` : ''}</td></tr>`).join('') : '<tr><td colspan="6" class="muted">Nenhuma conexão ainda.</td></tr>';
+    $$('#aclista [data-arev]').forEach(b => b.onclick = async () => {
+      if (!await confirmar('Revogar conexão', 'O agente perde o acesso na hora.', 'Revogar')) return;
+      try { await api('/admin/conexoes/' + encodeURIComponent(b.dataset.arev), {method: 'DELETE'}); toast('Conexão revogada'); carregarAdmin(); } catch (e) { toast(e.message); }
+    });
+    clientes = clis;
+    $('#clilista').innerHTML = clis.length ? clis.map(c => `<tr><td><b>${esc(c.nome)}</b></td><td><code>${esc(c.client_id)}</code></td><td>${(c.redirect_uris || []).map(u => `<code>${esc(u)}</code>`).join('<br>')}</td><td>${c.ativo ? '<span class="st-ok">Ativo</span>' : '<span class="st-off">Desativado</span>'}</td><td><div class="row"><button class="btn sm" data-ced="${esc(c.client_id)}">Editar</button>${c.ativo ? `<button class="btn sm" data-cdes="${esc(c.client_id)}">Desativar</button>` : ''}</div></td></tr>`).join('') : '<tr><td colspan="5" class="muted">Nenhum aplicativo cadastrado. Sem isso, nenhum agente consegue pedir acesso.</td></tr>';
+    $$('#clilista [data-ced]').forEach(b => b.onclick = () => formCliente(clientes.find(c => c.client_id === b.dataset.ced)));
+    $$('#clilista [data-cdes]').forEach(b => b.onclick = async () => {
+      if (!await confirmar('Desativar aplicativo', 'Ninguém mais consegue autorizar este aplicativo, e as conexões dele param de funcionar.', 'Desativar')) return;
+      try { await api('/admin/clientes/' + encodeURIComponent(b.dataset.cdes) + '/desativar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}); toast('Aplicativo desativado'); carregarAdmin(); } catch (e) { toast(e.message); }
+    });
+  } catch (e) { $('#ulista').innerHTML = `<tr><td colspan="6" class="erro">${esc(e.message)}</td></tr>`; }
+}
+$('#audet').addEventListener('toggle', async e => {
+  if (!e.target.open) return;
+  try { const r = await api('/admin/auditoria'); $('#aulista').innerHTML = r.map(a => `<tr><td>${quando(a.quando || a.criado_em || a.em)}</td><td>${esc(a.ator)}</td><td>${esc(a.acao)}</td><td>${esc(a.alvo || '')}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nada registrado.</td></tr>'; }
+  catch (err) { $('#aulista').innerHTML = `<tr><td colspan="4" class="erro">${esc(err.message)}</td></tr>`; }
+});
+
+// Árvore de acesso: marcar o cofre dá o cofre inteiro; marcar o setor, o setor inteiro.
+function arvoreAcesso(acesso) {
+  const tem = (c, s, a) => (acesso || []).some(x => x.cofre === c && (x.setor || null) === (s || null) && (x.atribuicao || null) === (a || null));
+  return `<ul>${estrutura.map(c => `<li><label><input type="checkbox" data-c="${esc(c.cofre)}" ${tem(c.cofre) ? 'checked' : ''}><span><b>${esc(c.nome)}</b> <span class="note">cofre inteiro</span></span></label>${c.setores.length ? `<ul>${c.setores.map(s => `<li><label><input type="checkbox" data-c="${esc(c.cofre)}" data-s="${esc(s.setor)}" ${tem(c.cofre, s.setor) ? 'checked' : ''}><span>${esc(s.nome)}</span></label>${s.atribuicoes.length ? `<ul>${s.atribuicoes.map(a => `<li><label><input type="checkbox" data-c="${esc(c.cofre)}" data-s="${esc(s.setor)}" data-a="${esc(a.atribuicao)}" ${tem(c.cofre, s.setor, a.atribuicao) ? 'checked' : ''}><span>${esc(a.nome)}</span></label></li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>`;
+}
+function ajustarArvore(box) {
+  // um nível marcado cobre os de baixo: ficam marcados e travados
+  box.querySelectorAll('input').forEach(i => { i.disabled = false; });
+  box.querySelectorAll('input:checked').forEach(i => {
+    i.closest('li').querySelectorAll(':scope > ul input').forEach(f => { f.checked = true; f.disabled = true; });
+  });
+}
+function lerArvore(box) {
+  const out = [];
+  box.querySelectorAll('input:checked:not(:disabled)').forEach(i => { const o = {cofre: i.dataset.c}; if (i.dataset.s) o.setor = i.dataset.s; if (i.dataset.a) o.atribuicao = i.dataset.a; out.push(o); });
+  return out;
+}
+function formUsuario(u) {
+  const novo = !u;
+  const todos = u && u.acesso == null;
+  modal(novo ? 'Novo usuário' : 'Editar ' + u.nome, `<form class="uform" id="fu" novalidate>
+    <div class="two"><label class="fld">Nome<input id="fun" value="${esc(u?.nome || '')}" required></label><label class="fld">E-mail<input id="fue" type="email" value="${esc(u?.email || '')}" ${novo ? '' : 'disabled'} required></label></div>
+    <div class="two"><label class="fld">${novo ? 'Senha inicial' : 'Nova senha'} <span class="note">${novo ? '(mín. 10 caracteres; a pessoa pode trocar depois com o administrador)' : '(deixe vazio para manter)'}</span><input id="fus" type="password" autocomplete="new-password"></label>
+    <label class="fld">Papel<select id="fup" class="btn"><option value="membro">Membro: usa o portal e conecta os próprios agentes</option><option value="admin" ${u?.papel === 'admin' ? 'selected' : ''}>Administrador: também gerencia usuários, conexões e aplicativos</option></select></label></div>
+    <div class="fld" style="max-width:none"><span style="font-size:13px;font-weight:600">Acesso</span>
+     <label class="row" style="font-size:14px;gap:8px"><input type="checkbox" id="futodos" ${todos ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--am)">Todos os cofres, inclusive os que forem criados depois</label>
+     <div class="acesso" id="fua">${arvoreAcesso(u?.acesso)}</div>
+     <span class="note">Ler: a pessoa e os agentes dela leem o que estiver marcado. Gravar aprendizados: só nas atribuições cobertas pelo acesso.</span></div>
+    <p class="erro" id="fuerr" role="alert"></p>
+    <div class="row"><button class="btn pri" type="submit">${novo ? 'Criar usuário' : 'Salvar'}</button><button class="btn" type="button" id="fucancel">Cancelar</button></div>
+  </form>`);
+  const box = $('#fua'), todosCb = $('#futodos');
+  const sinc = () => { box.style.opacity = todosCb.checked ? .4 : 1; box.querySelectorAll('input').forEach(i => i.disabled = todosCb.checked); if (!todosCb.checked) ajustarArvore(box); };
+  box.addEventListener('change', () => ajustarArvore(box)); todosCb.onchange = sinc; sinc();
+  $('#fucancel').onclick = () => dlg.close();
+  $('#fu').onsubmit = async e => {
+    e.preventDefault(); $('#fuerr').textContent = '';
+    const corpo = {nome: $('#fun').value.trim(), papel: $('#fup').value, acesso: todosCb.checked ? null : lerArvore(box)};
+    const senha = $('#fus').value;
+    if (novo) { corpo.email = $('#fue').value.trim(); corpo.senha = senha; }
+    else if (senha) corpo.senha = senha;
+    if (!corpo.nome || (novo && !corpo.email)) { $('#fuerr').textContent = 'Preencha nome e e-mail.'; return; }
+    if ((novo || senha) && senha.length < 10) { $('#fuerr').textContent = 'A senha precisa de pelo menos 10 caracteres.'; return; }
+    if (corpo.acesso && !corpo.acesso.length && !await confirmarSemAcesso()) return;
+    try {
+      await api(novo ? '/admin/usuarios' : '/admin/usuarios/' + encodeURIComponent(u.email), {method: novo ? 'POST' : 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(corpo)});
+      dlg.close(); toast(novo ? 'Usuário criado' : 'Alterações salvas'); carregarAdmin();
+      if (!novo && u.email === eu.email) { eu = null; await carregarEu(); }
+    } catch (err) { $('#fuerr').textContent = err.message; }
+  };
+  function confirmarSemAcesso() { $('#fuerr').textContent = 'Marque pelo menos um cofre, setor ou atribuição (ou "Todos os cofres").'; return Promise.resolve(false); }
+}
+$('#unovo').onclick = () => formUsuario(null);
+function formCliente(c) {
+  const novo = !c;
+  modal(novo ? 'Novo aplicativo' : 'Editar ' + c.nome, `<form class="uform" id="fc" novalidate>
+    <div class="two"><label class="fld">Nome<input id="fcn" value="${esc(c?.nome || '')}" placeholder="Ex.: Claude da equipe" required></label><label class="fld">client_id<input id="fci" value="${esc(c?.client_id || '')}" ${novo ? '' : 'disabled'} placeholder="ex.: claude-equipe" required></label></div>
+    <label class="fld" style="max-width:none">URIs de retorno <span class="note">(uma por linha; HTTPS ou http://localhost)</span><textarea id="fcu" rows="3">${esc((c?.redirect_uris || []).join('\n'))}</textarea></label>
+    <p class="erro" id="fcerr" role="alert"></p>
+    <div class="row"><button class="btn pri" type="submit">${novo ? 'Cadastrar' : 'Salvar'}</button><button class="btn" type="button" id="fccancel">Cancelar</button></div>
+  </form>`);
+  $('#fccancel').onclick = () => dlg.close();
+  $('#fc').onsubmit = async e => {
+    e.preventDefault(); $('#fcerr').textContent = '';
+    const corpo = {client_id: $('#fci').value.trim(), nome: $('#fcn').value.trim(), redirect_uris: $('#fcu').value.split('\n').map(s => s.trim()).filter(Boolean)};
+    if (!corpo.client_id || !corpo.nome || !corpo.redirect_uris.length) { $('#fcerr').textContent = 'Preencha nome, client_id e pelo menos uma URI.'; return; }
+    try { await api('/admin/clientes', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(corpo)}); dlg.close(); toast(novo ? 'Aplicativo cadastrado' : 'Alterações salvas'); carregarAdmin(); }
+    catch (err) { $('#fcerr').textContent = err.message; }
+  };
+}
+$('#clinovo').onclick = () => formCliente(null);
 
 route();
 }

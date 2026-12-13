@@ -6,12 +6,27 @@ identidade visual do Fóton.
 
 | Endereço | Quem usa | Credencial |
 | --- | --- | --- |
-| `/mcp` | bots | `Authorization: Bearer <token do bot>` |
+| `/mcp` | agentes | OAuth 2.1 com PKCE, autorizado pela pessoa no navegador |
+| `/authorize`, `/token`, `/.well-known/*` | clientes OAuth | servidas pelo MCP, não pelo portal |
+| `/portal/autorizar` | pessoas | página de consentimento (cookie de sessão) |
 | `/`, `/portal/*`, `/api/v1/*` | pessoas | cookie de sessão (e-mail e senha) |
 | `/saude` | monitoramento | nenhuma |
 
-Uma credencial não abre a outra área: o token de bot não entra no portal e o
-cookie do portal não entra no MCP.
+Uma credencial não abre a outra área: o acesso OAuth de um agente não entra no
+portal e o cookie do portal não entra no MCP.
+
+## Conectar um agente (OAuth)
+
+1. Um administrador cadastra o aplicativo em **Usuários e acessos > Aplicativos
+   autorizados** (client_id, nome e URIs de retorno HTTPS ou localhost) ou com
+   `foton cliente`.
+2. No cliente (Claude, Grok Bot, OpenBot…), a pessoa adiciona a URL do MCP.
+3. O cliente abre `/authorize`, que leva a `/portal/autorizar?pedido=…`. Sem
+   sessão, a página pede e-mail e senha; com sessão, mostra o aplicativo, as
+   permissões (`conhecimento:ler`, `conhecimento:propor`) e o acesso da pessoa.
+4. **Permitir** devolve o código ao aplicativo; **Negar** devolve `access_denied`.
+5. A pessoa vê e revoga as conexões em **Minhas conexões** (menu da engrenagem).
+   Desativar a conta derruba todas as conexões dela.
 
 ## Contas
 
@@ -35,6 +50,23 @@ troca a senha e encerra as sessões abertas.
 | `GET /documentos/{id}` | documento completo |
 | `GET /busca?q=&cofre=` | a mesma busca híbrida dos bots |
 | `GET /skill?cofre=` | SKILL.md do cofre, gerada com os setores atuais |
+| `GET /oauth/pedido?pedido=` | dados do pedido de autorização (página de consentimento) |
+| `POST /oauth/decidir` `{pedido, aprovar}` | decide e devolve `{redirect}` |
+| `GET /conexoes`, `DELETE /conexoes/{id}` | conexões da própria pessoa |
+
+Só administradores (`papel: admin`; o primeiro usuário criado é admin):
+
+| Rota | O que faz |
+| --- | --- |
+| `GET/POST /admin/usuarios`, `PATCH /admin/usuarios/{email}` | criar, editar, trocar senha, papel, acesso, ativar/desativar |
+| `GET /admin/conexoes`, `DELETE /admin/conexoes/{id}` | todas as conexões |
+| `GET/POST /admin/clientes`, `POST /admin/clientes/{id}/desativar` | aplicativos OAuth |
+| `GET /admin/auditoria` | registro de alterações |
+| `GET /admin/estrutura` | cofres > setores > atribuições para escolher acessos |
+
+Acesso de cada pessoa: lista de `{cofre, setor?, atribuicao?}` ou `null` (todos
+os cofres). Ler vale para o que está marcado; propor aprendizados, só nas
+atribuições cobertas. Não é possível remover ou rebaixar o último administrador ativo.
 
 ## Estrutura declarada
 
@@ -47,12 +79,12 @@ estrutura real da empresa fica na VPS, fora deste repositório público.
 
 - Senhas com scrypt e sal aleatório. O banco guarda só o sha256 do cookie.
 - 5 tentativas erradas por e-mail ou IP em 15 minutos bloqueiam novas tentativas.
-- Login só aceita JSON. CSP sem scripts de terceiros, `frame-ancestors 'none'`.
+- Login e todas as alterações só aceitam JSON (formulário de outro site não passa). CSP sem scripts de terceiros, `frame-ancestors 'none'`.
 - Atrás do Caddy (HTTPS). Com `FOTON_COOKIE_SEGURO=true`, o cookie só trafega por HTTPS.
 
 ## Suposições a confirmar
 
-1. Contas criadas pelo administrador na VPS. Sem cadastro aberto e sem login Google/Microsoft.
+1. Contas criadas por um administrador (portal ou CLI). Sem cadastro aberto e sem login Google/Microsoft.
 2. Nomes dos agentes (Lúmen, Prisma, Zênite) são sugestões; a aba Agentes ainda é só vitrine.
 3. Aba Custos: o servidor ainda não mede uso por bot.
 4. Skills por atribuição: ainda não há catálogo; a skill do cofre cobre todas.
