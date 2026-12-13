@@ -184,3 +184,17 @@ def test_ultimo_admin(ambiente):
         base.atualizar_usuario("admin@x.com", papel="membro")
     assert base.usuario("renata@x.com")["papel"] == "membro"
     assert base.usuario("admin@x.com")["acesso"] is None
+
+
+def test_cadastro_automatico_marcado(ambiente):
+    cliente, base = ambiente
+    assert base.oauth_cliente("foton-claude-code")["cadastro"] == "admin"
+    base.salvar_oauth_cliente("openbot-x", "OpenBot", [REDIRECT], cadastro="automatico")
+    assert base.oauth_cliente("openbot-x")["cadastro"] == "automatico"
+    verifier, challenge = _pkce()
+    r = cliente.get("/authorize", params={"response_type": "code", "client_id": "openbot-x", "redirect_uri": REDIRECT,
+                                          "code_challenge": challenge, "code_challenge_method": "S256",
+                                          "resource": "https://foton.teste/mcp"}, follow_redirects=False)
+    pedido = parse_qs(urlparse(r.headers["location"]).query)["pedido"][0]
+    info = base.oauth_pedido(pedido)
+    assert info["cadastro"] == "automatico" and info["resource"] == "https://foton.teste/mcp"
