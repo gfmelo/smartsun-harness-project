@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fóton · Portal do conhecimento</title>
+<link rel="icon" href="/portal/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/portal/app.css">
+</head>
+<body>
+
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="logo" viewBox="0 0 120 120">
+  <g stroke="#3FD0C9" stroke-width="2.6" stroke-linecap="round"><line x1="60" y1="12" x2="85.5" y2="34.5"/><line x1="110" y1="60" x2="86.9" y2="86.9"/><line x1="36" y1="84" x2="10" y2="60"/><line x1="31.7" y1="31.7" x2="60" y2="12"/></g>
+  <g stroke="#FFB21A" stroke-width="5" stroke-linecap="round"><line x1="60" y1="39" x2="60" y2="12"/><line x1="74.8" y1="45.2" x2="85.5" y2="34.5"/><line x1="81" y1="60" x2="110" y2="60"/><line x1="74.8" y1="74.8" x2="86.9" y2="86.9"/><line x1="60" y1="81" x2="60" y2="106"/><line x1="45.2" y1="74.8" x2="36" y2="84"/><line x1="39" y1="60" x2="10" y2="60"/><line x1="45.2" y1="45.2" x2="31.7" y2="31.7"/></g>
+  <g fill="#3FD0C9"><circle cx="60" cy="12" r="5.4"/><circle cx="85.5" cy="34.5" r="4.3"/><circle cx="110" cy="60" r="5.4"/><circle cx="86.9" cy="86.9" r="4.3"/><circle cx="60" cy="106" r="5.4"/><circle cx="36" cy="84" r="4.3"/><circle cx="10" cy="60" r="5.4"/><circle cx="31.7" cy="31.7" r="4.3"/></g>
+  <circle cx="60" cy="60" r="15.5" fill="#FFB21A"/>
+ </symbol>
+ <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+ <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+ <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+ <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+ <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z M14 3v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+</svg>
+
+<!-- art reused on login and cofres -->
+<template id="art">
+<svg viewBox="0 0 600 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+ <defs>
+  <radialGradient id="glow" cx="50%" cy="40%" r="50%"><stop offset="0" stop-color="#FFB21A" stop-opacity=".45"/><stop offset=".45" stop-color="#FFB21A" stop-opacity=".08"/><stop offset="1" stop-color="#0b0e14" stop-opacity="0"/></radialGradient>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b0e14"/><stop offset=".6" stop-color="#121a29"/><stop offset="1" stop-color="#1c1a14"/></linearGradient>
+  <linearGradient id="pan" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b3a55"/><stop offset="1" stop-color="#151c2a"/></linearGradient>
+ </defs>
+ <rect width="600" height="720" fill="url(#sky)"/>
+ <g class="stars" fill="#F7F4EC"></g>
+ <circle cx="300" cy="290" r="300" fill="url(#glow)"/>
+ <g class="net" stroke="#3FD0C9" stroke-opacity=".35" stroke-width="1"></g>
+ <use href="#logo" x="190" y="180" width="220" height="220"/>
+ <g class="panels"></g>
+ <rect y="560" width="600" height="160" fill="url(#sky)" opacity=".0"/>
+</svg>
+</template>
+
+<!-- LOGIN -->
+<section class="view" id="v-login">
+ <div class="shell">
+  <div class="l">
+   <div class="brand"><svg width="44" height="44"><use href="#logo"/></svg><div><b>Fóton</b><small>SMARTSUN ENERGIA</small></div></div>
+   <span class="kick">Conhecimento conectado</span>
+   <h1>Sua próxima rotina começa aqui.</h1>
+   <p class="lead">Entre com sua conta de colaborador SmartSun para acessar a base de conhecimento dos agentes.</p>
+   <form id="flogin" style="display:flex;flex-direction:column;gap:16px" novalidate>
+    <div class="fld"><label for="em">E-mail</label><div class="inp"><input id="em" type="email" autocomplete="username" required placeholder="nome@smartsun.com.br"></div></div>
+    <div class="fld"><label for="pw">Senha</label><div class="inp"><input id="pw" type="password" autocomplete="current-password" required placeholder="••••••••"><button type="button" id="showpw">Mostrar</button></div></div>
+    <button class="btn pri" id="entrar" type="submit">Entrar no Fóton</button>
+    <p class="erro" id="lerr" role="alert"></p><span class="note">Acesso exclusivo para colaboradores SmartSun. A conta é criada pelo administrador do Fóton.</span>
+   </form>
+   <div class="foot"><b>SmartSun</b> Base de conhecimento dos agentes</div>
+  </div>
+  <div class="r"><div class="art"></div><div class="cap"><span class="kick">Inteligência em cada conexão</span><h2>Energia que pensa.</h2></div></div>
+ </div>
+</section>
+
+<!-- COFRES -->
+<section class="view" id="v-cofres">
+ <div class="shell">
+  <div class="l">
+   <div class="row" style="justify-content:space-between"><div class="brand"><svg width="44" height="44"><use href="#logo"/></svg><div><b>Fóton</b><small>SMARTSUN ENERGIA</small></div></div><button class="btn sm sair">Sair</button></div>
+   <span class="kick">Seu espaço de conhecimento</span>
+   <h1>Qual cofre você quer explorar?</h1>
+   <p class="lead">Cada cofre tem sua própria biblioteca, seu grafo e suas skills.</p>
+   <div class="cofres" id="cofres"></div>
+   <div class="foot"><b>SmartSun</b> Base de conhecimento dos agentes</div>
+  </div>
+  <div class="r"><div class="art"></div><div class="cap"><span class="kick">Um cofre por vez</span><h2>Setores, atribuições e rotinas em rede.</h2></div></div>
+ </div>
+</section>
+
+<!-- APP -->
+<section class="view" id="v-app">
+ <aside>
+  <div class="hd"><div class="brand"><svg width="38" height="38"><use href="#logo"/></svg><div><b>Fóton</b><small>SmartSun · Conhecimento conectado</small></div></div></div>
+  <div class="tabs" role="tablist">
+   <button role="tab" data-t="mapa">Mapa</button><button role="tab" data-t="skills">Skills</button><button role="tab" data-t="agentes">Agentes</button><button role="tab" data-t="docs">Docs</button>
+  </div>
+  <div class="srch">
+   <div class="inp"><svg class="ico"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Filtrar a biblioteca…" aria-label="Filtrar biblioteca"><kbd>/</kbd></div>
+   <button class="btn" id="bbase" style="justify-content:center"><svg class="ico"><use href="#i-search"/></svg>Buscar na base</button>
+  </div>
+  <div class="lib"><span>Biblioteca</span><span id="count"></span></div>
+  <nav id="tree" aria-label="Biblioteca"></nav>
+  <div class="grp"><span>Setores e cores</span><ul id="legend"></ul></div>
+  <div class="ft"><b id="unome"></b> · <span id="ucofre"></span></div>
+ </aside>
+ <main>
+  <header class="bar">
+   <div class="t"><h1 id="ttl">Administrativo</h1><p id="sttl"></p></div>
+   <select class="btn" id="selcofre" aria-label="Cofre"></select>
+      <button class="btn" id="sobre">Conheça o projeto <svg class="ico"><use href="#i-out"/></svg></button>
+   <button class="btn sair">Sair</button>
+  </header>
+
+  <!-- MAPA -->
+  <section class="pane" id="p-mapa">
+   <div class="vazio" id="vazio"><div><h3 style="font-size:20px;color:var(--nv);margin-bottom:6px">Este cofre ainda está vazio</h3><p>Declare setores e atribuições no arquivo de estrutura ou ingira documentos com <code>foton ingerir</code>.</p></div></div>
+   <canvas id="cv" aria-label="Grafo do cofre: setores, atribuições e rotinas"></canvas>
+   <div id="info" class="card" role="region" aria-live="polite"><button class="x" aria-label="Fechar">×</button><span class="tag" id="itp"></span><h3 id="ih"></h3><p class="note" id="ip"></p><dl id="idl"></dl><div class="row" id="ia"></div></div>
+   <div class="mapui">
+    <span class="live"><i></i>Ao vivo</span>
+    <span class="hint">Arraste · Aproxime · Clique num nó</span>
+    <div class="zoom"><button id="fit" style="padding:0 10px">Reenquadrar</button><button id="zo" aria-label="Afastar">−</button><span id="zl">100%</span><button id="zi" aria-label="Aproximar">+</button></div>
+   </div>
+  </section>
+
+  <!-- SKILLS -->
+  <section class="pane" id="p-skills"><div class="wrap">
+   <div class="sub" role="tablist" data-g="sk"><button role="tab" data-s="ini" aria-selected="true">Passos iniciais</button><button role="tab" data-s="atr">Skills das atribuições</button></div>
+   <div class="dpane on" data-g="sk" data-s="ini">
+    <div class="card hero">
+     <div>
+      <span class="tag am" id="sktag"></span>
+      <h2 id="skh"></h2>
+      <p class="muted">Contexto dos setores, atribuições e rotinas para o seu agente.</p>
+      <div class="row" style="margin-top:14px"><button class="btn pri" id="vskill"><svg class="ico"><use href="#i-doc"/></svg>Ver SKILL.md</button><button class="btn" id="cskill"><svg class="ico"><use href="#i-copy"/></svg>Copiar SKILL.md</button></div>
+      <p class="note" style="margin-top:10px">Cole o <code>SKILL.md</code> no agente ou instale como skill do cliente. Ele é gerado com os setores atuais do cofre.</p>
+     </div>
+     <div class="tut"><h3>Veja como começar na prática</h3><p class="note">Instalar a skill, conectar o MCP e fazer a primeira consulta a uma rotina.</p><button class="btn sm" style="width:max-content" data-go="docs">Ver passo a passo</button></div>
+    </div>
+    <h3 style="font-size:17px">Como começar</h3>
+    <div class="steps" id="steps"></div>
+    <div class="card url"><span class="tag si">Servidor MCP</span><code class="mcpurl"></code><span style="flex:1"></span><button class="btn sm" data-copy=".mcpurl"><svg class="ico"><use href="#i-copy"/></svg>Copiar URL</button><button class="btn sm" data-go="docs">Abrir documentação</button></div>
+    <div class="card prompts">
+     <div><h3 style="font-size:17px">Prompts para documentar e evoluir com seu agente</h3><p class="note">Preencha, se quiser, para personalizar os prompts.</p></div>
+     <div class="two"><label class="fld" style="max-width:none">Atribuição <span class="note">(opcional)</span><input id="pa" placeholder="Ex.: Contas a pagar, Conciliação bancária…"></label><label class="fld" style="max-width:none">Objetivo <span class="note">(opcional)</span><input id="po" placeholder="Ex.: documentar a rotina diária, revisar exceções…"></label></div>
+     <div class="two" id="pcs"></div>
+    </div>
+    <div class="card warn"><span>◆</span><span>Copiar ou instalar a skill não autentica a conexão. O acesso depende do token do bot. Rotinas e aprendizados gravados pelos bots entram como pendentes até alguém do setor aprovar.</span></div>
+    <details class="card"><summary>Ajuda de conexão e compatibilidade de clientes</summary><div style="padding-top:12px" class="note"><table><thead><tr><th>Cliente</th><th>Como conectar</th><th>Situação</th></tr></thead><tbody id="cli"></tbody></table></div></details>
+   </div>
+   <div class="dpane" data-g="sk" data-s="atr">
+    <p class="muted">Cada atribuição pode ter sua própria skill, com o passo a passo e as regras daquela responsabilidade. Publicação passa por aprovação do setor.</p>
+    <div class="grid" id="skgrid"></div>
+    <span class="note">O catálogo de skills por atribuição ainda não existe no servidor. Por enquanto, a skill do cofre cobre todas as atribuições.</span>
+   </div>
+  </div></section>
+
+  <!-- AGENTES -->
+  <section class="pane" id="p-agentes"><div class="wrap">
+   <div class="row" style="justify-content:space-between"><div class="sub" role="tablist" data-g="ag"><button role="tab" data-s="ag" aria-selected="true">Agentes</button><button role="tab" data-s="cu">Custos</button></div></div>
+   <div class="dpane on" data-g="ag" data-s="ag">
+    <div><span class="kick">A rede Fóton</span><h2 style="font-size:28px;margin:6px 0 4px">Três agentes. Um conhecimento conectado.</h2><p class="muted">Escolha uma especialidade para documentar, consultar ou investigar.</p></div>
+    <div class="ag" id="ags"></div>
+   </div>
+   <div class="dpane" data-g="ag" data-s="cu">
+    <div class="card" style="padding:20px"><h3 style="font-size:17px;margin-bottom:6px">Uso e custo por bot ainda não são medidos</h3><p class="muted">O servidor ainda não registra quantas chamadas cada bot faz. Os embeddings rodam na própria VPS, então não há custo de API por consulta. A medição por bot entra numa próxima versão.</p></div>
+    
+   </div>
+  </div></section>
+
+  <!-- DOCS -->
+  <section class="pane" id="p-docs"><div class="wrap">
+   <div class="row" style="justify-content:space-between"><div><span class="kick">MCP · acesso por bot</span><h2 style="font-size:28px;margin:6px 0 4px">O contexto certo, no seu agente.</h2><p class="muted">Consulte rotinas e registre aprendizados, conforme as permissões do bot.</p></div><span class="tag am cofrenome"></span></div>
+   <div class="ep">
+    <div class="card"><div><small>MCP · Streamable HTTP</small><code class="mcpurl"></code></div><button class="btn sm" data-copy=".mcpurl">Copiar</button></div>
+    <div class="card"><div><small>Saúde do servidor</small><code class="saude"></code></div><button class="btn sm" data-copy=".saude">Copiar</button></div>
+   </div>
+   <div class="sub" role="tablist" data-g="dc"><button role="tab" data-s="com" aria-selected="true">Começar</button><button role="tab" data-s="aut">Autorização</button><button role="tab" data-s="fer">Ferramentas MCP</button><button role="tab" data-s="api">API e respostas</button><button role="tab" data-s="pad">Padrões de rotina</button></div>
+   <div class="dpane on" data-g="dc" data-s="com">
+    <div class="steps" id="dsteps"></div>
+    <div class="card code"><div class="h"><div><b>Sua primeira busca</b><div class="note">Argumentos de <code>buscar_conhecimento</code></div></div><button class="btn sm" data-copy="#ex1">Copiar</button></div><pre id="ex1">{
+  "pergunta": "Como funciona a rotina de contas a pagar?",
+  "cofre": "administrativo",
+  "setor": "financeiro",
+  "limite": 5
+}</pre></div>
+   </div>
+   <div class="dpane" data-g="dc" data-s="aut">
+    <div class="steps" id="asteps"></div>
+    <div class="row"><span class="tag">Token por bot</span><span class="tag">Revogar = apagar a linha do token</span><span class="tag">HTTPS via Caddy</span></div>
+    <p><b>Bots usam um token fixo por bot, com a lista de cofres que podem acessar.</b> <span class="muted">Pessoas entram no portal com e-mail e senha. Login com conta SmartSun no navegador para clientes pessoais (OAuth com PKCE, como no modelo) fica para uma próxima fase.</span></p>
+   </div>
+   <div class="dpane" data-g="dc" data-s="fer"><div class="grid" id="tools"></div></div>
+   <div class="dpane" data-g="dc" data-s="api">
+    <div class="card code"><div class="h"><b>Resposta de buscar_conhecimento</b><button class="btn sm" data-copy="#ex2">Copiar</button></div><pre id="ex2">[
+  {
+    "documento_id": 12,
+    "titulo": "Contas a pagar diário",
+    "secao": "4. Passo a passo",
+    "setor": "financeiro",
+    "origem": "documento",
+    "status": "aprovado",
+    "texto": "…",
+    "pontuacao": 0.82
+  }
+]</pre></div>
+    <p class="muted">O portal usa rotas próprias em <code>/api/v1</code> (sessão, mapa, documentos, busca, skill), com login de pessoas por cookie. Os bots usam só o MCP, com token. Uma rota não aceita a credencial da outra.</p>
+   </div>
+   <div class="dpane" data-g="dc" data-s="pad">
+    <p class="muted">Cada rotina é um arquivo Markdown com cabeçalho YAML e 12 seções fixas.</p>
+    <div class="card" style="overflow:auto"><table><thead><tr><th>Campo do cabeçalho</th><th>Para que serve</th></tr></thead><tbody id="campos"></tbody></table></div>
+   </div>
+  </div></section>
+ </main>
+</section>
+
+<dialog id="dlg"><div class="h"><h2 id="dh"></h2><button class="btn sm" id="dcopy" hidden>Copiar</button><button class="btn sm" id="dx">Fechar</button></div><div class="bd" id="db"></div></dialog>
+<div id="toast" role="status"></div>
+
+<script src="/portal/app.js"></script>
+</body>
+</html>
