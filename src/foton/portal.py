@@ -207,15 +207,19 @@ O cofre desta skill é fixo: `{cofre}`. Hierarquia: cofre > setor > atribuição
 
 O agente nunca vê a senha. Nunca peça senha, código ou token no chat, nem grave isso em arquivos do projeto ou nesta skill.
 
-### Aplicativos (clientes OAuth)
+### Quem conecta é o aplicativo
 
-Só aplicativos cadastrados por um administrador do Fóton podem pedir acesso, cada um com a URI de retorno exata (HTTPS ou localhost). O registro automático de clientes vem desligado. Se o cliente disser que o `client_id` não existe, peça ao administrador para cadastrar o aplicativo (portal: Conta > Usuários e acessos > Aplicativos autorizados).
+- A conexão é feita pelo **aplicativo** (Claude Code, Claude.ai, OpenBot…), não pelo assistente no chat. O assistente nunca pede senha, código, token, `client_id` ou URI de retorno à pessoa.
+- Na tela de conexões do aplicativo (ex.: Marketplace > Apps > foton, ou `/mcp` no Claude Code), a pessoa clica em entrar/conectar e o navegador abre no Fóton para login e consentimento.
+- Se o aplicativo se registra sozinho (registro dinâmico, quando o servidor permite), não há mais nada a fazer.
+- Se o aplicativo pedir um `client_id`, um administrador do Fóton cadastra o aplicativo com a URI de retorno exata dele: `foton cliente criar <id> --nome <nome> --redirect <URI>` ou no portal, em Conta > Usuários e acessos > Aplicativos autorizados. Se o servidor recusar o `client_id`, avise a pessoa para falar com o administrador.
+- Se um aplicativo se registrou sozinho, a tela de consentimento avisa. A pessoa só deve autorizar se reconhecer o aplicativo.
 
 ### Por cliente
 
-- **Claude Code:** `claude mcp add-json --scope user foton '{{"type":"http","url":"{mcp_url}","oauth":{{"clientId":"foton-claude-code","callbackPort":8767}}}}'`. Depois, numa sessão nova: `/mcp` > `foton` > **Authenticate**. O cliente `foton-claude-code` precisa estar cadastrado com a URI `http://localhost:8767/callback`.
-- **Claude.ai, Desktop e Cowork:** conector personalizado com a URL `{mcp_url}`. Só funciona com o Fóton publicado em HTTPS. Cliente cadastrado com as URIs de retorno do Claude.ai.
-- **OpenBot, Grok Bot e outros:** precisam suportar OAuth em servidor MCP remoto (Authorization Code + PKCE). O administrador cadastra o `client_id` e a URI de retorno que o bot usar. Se o bot não suportar OAuth, o administrador pode usar um token fixo do servidor (modo legado), configurado fora do chat.
+- **Claude Code:** `claude mcp add-json --scope user foton '{{"type":"http","url":"{mcp_url}","oauth":{{"clientId":"foton-claude-code","callbackPort":8767}}}}'`. Depois, numa sessão nova: `/mcp` > `foton` > **Authenticate**. Com `clientId` fixo, o cliente `foton-claude-code` precisa estar cadastrado com a URI `http://localhost:8767/callback`.
+- **Claude.ai, Desktop e Cowork:** conector personalizado com a URL `{mcp_url}`. Só funciona com o Fóton publicado em HTTPS.
+- **OpenBot, Grok Bot e outros:** adicione o servidor `{mcp_url}` no próprio aplicativo e conecte por lá. Ele precisa suportar OAuth em servidor MCP remoto (Authorization Code + PKCE). Token fixo (modo legado) é o último recurso, só se o aplicativo não suportar OAuth, e é configurado pelo administrador fora do chat.
 
 ## Permissões
 
