@@ -811,7 +811,7 @@ class Base:
         params = json.loads(r["params"])
         return {"id": r["id"], "client_id": r["client_id"], "cliente_nome": r["cliente_nome"],
                 "escopos": params.get("scopes") or [], "redirect_uri": params["redirect_uri"],
-                "expira_em": r["expira_em"], "_params": params}
+                "resource": params.get("resource"), "expira_em": r["expira_em"], "_params": params}
 
     def oauth_decidir(self, pedido_id: str, email: str, aprovar: bool) -> str:
         """Fecha o pedido. Devolve a URL de retorno ao cliente: com `code` se aprovado,
