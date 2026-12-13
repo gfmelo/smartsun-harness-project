@@ -1,0 +1,56 @@
+---
+id: testes-e-validacao
+titulo: Testes e validação
+tipo: guia
+status: publicado
+versao_foton: "0.3"
+atualizado_em: "2026-12-13"
+fontes: [tests/test_foton.py, tests/test_oauth.py, tests/test_portal.py, scripts/teste_carga.py, docs/VALIDACAO-LOCAL.md]
+relacionados: [operacao-e-deploy, seguranca]
+tags: [testes, pytest, carga, validacao]
+---
+
+# Testes e validação
+
+## Suíte automática
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+pytest -q            # 36 testes, ~5 s, sem rede (embedder hash)
+```
+
+| Arquivo | Cobre |
+|---|---|
+| `tests/test_foton.py` (13) | trechos, ingestão incremental e remoção, cabeçalho YAML, troca de modelo recusada, ferramentas MCP, validação de aprendizado, filtros de hierarquia, tokens por cofre, limites por dia e por minuto, leituras em paralelo |
+| `tests/test_oauth.py` (6) | metadados e 401, fluxo completo com escopo de gravação, negar, desativar, PKCE errado, cliente desconhecido, token legado, último admin, cliente com cadastro automático |
+| `tests/test_portal.py` (17) | scrypt, cabeçalhos, login, logout, só JSON, mapa com estrutura declarada, busca, skill, bloqueio por tentativas, admin x membro, último admin, clientes OAuth, consentimento, revogação |
+
+Regras ao mexer no código:
+
+- Toda mudança de comportamento vem com teste. Mudança de esquema vem com teste que abre banco antigo.
+- Ao falhar, rode só os testes que falharam (`pytest -q tests/test_oauth.py::test_x`) até corrigir;
+  a suíte inteira de novo só no fim.
+- Testes nunca usam dados reais da SmartSun nem baixam o modelo.
+
+## Teste de carga
+
+`scripts/teste_carga.py` simula N bots (um token legado por bot), 4 buscas por aprendizado
+gravado. Os aprendizados de teste têm título `[carga]` e precisam ser rejeitados depois
+(ou use `--sem-gravar`). Meta: 15 bots, 0 erros, p95 anotado.
+
+## Validação manual (WSL ou VPS)
+
+Checklist completo em [VALIDACAO-LOCAL.md](../VALIDACAO-LOCAL.md#checklist-da-validação):
+saúde, login, mapa, busca, Claude Code por OAuth (`identidade`), gravação só na atribuição,
+revogação derruba o bot, aprovar muda o status, carga com 15 bots e backup.
+
+Resultado de 13/dez/2026 na WSL: saúde, ingestão, busca, portal e carga OK
+(0 erros, p50 152 ms, p95 345 ms). Itens ainda não registrados como feitos: revogação
+derrubando o bot na WSL, backup na WSL.
+
+## Lacunas
+
+- Não há teste de interface (JavaScript do portal) nem de acessibilidade.
+- Não há CI no GitHub: os testes rodam só localmente.
+- Não há conjunto de perguntas para medir a qualidade da busca com o modelo real.

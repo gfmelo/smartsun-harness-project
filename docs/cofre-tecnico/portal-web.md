@@ -1,0 +1,64 @@
+---
+id: portal-web
+titulo: Portal web
+tipo: referencia
+status: publicado
+versao_foton: "0.3"
+atualizado_em: "2026-12-13"
+fontes: [src/foton/portal.py, src/foton/portal_web/index.html, src/foton/portal_web/app.js, src/foton/portal_web/app.css, src/foton/portal_web/autorizar.html, src/foton/portal_web/autorizar.js, docs/PORTAL.md]
+relacionados: [fluxo-oauth, acesso-e-permissoes, seguranca]
+tags: [portal, interface, api]
+---
+
+# Portal web
+
+Interface das pessoas, servida pelo mesmo processo do MCP. Estrutura inspirada no
+Brainiac (login, escolha de cofre, abas, busca, seletor de cofre) com a identidade
+Fóton. Referência completa de rotas: [docs/PORTAL.md](../PORTAL.md).
+
+## Telas
+
+| Tela | Conteúdo |
+|---|---|
+| Login | e-mail e senha (sem cadastro aberto) |
+| Cofres | cartões dos cofres visíveis; previstos aparecem "em breve" |
+| **Mapa** | grafo cofre → setores → atribuições → documentos, com física estilo Obsidian (molas e repulsão), arrastar puxa vizinhos, prévia ao passar o mouse, clique abre o documento no painel; biblioteca em lista |
+| **Skills** | "Passos iniciais" (SKILL.md do cofre, gerada por `gerar_skill`) e "Skills das atribuições" (ainda vitrine) |
+| **Agentes** | vitrine de agentes e aba Custos (ainda sem dados) |
+| **Docs** | Começar, Autorização, Ferramentas MCP, API e respostas, Padrões de rotina |
+| Busca | a mesma busca híbrida dos bots, limitada aos cofres da pessoa |
+| Conta ▾ | Minhas conexões; para admin: Usuários e acessos (pessoas, conexões, aplicativos autorizados, registro de alterações) |
+| `/portal/autorizar` | consentimento OAuth no formato do Brainiac: aplicativo, permissões, `client_id`, `redirect_uri`, `resource`, acesso da pessoa, botões Recusar e Autorizar acesso; aviso quando o cliente se registrou sozinho |
+
+O menu era um ícone de engrenagem e virou o botão "Conta ▾" porque o ícone parecia o sol da
+marca e ninguém o achava.
+
+## Frontend
+
+HTML, CSS e JavaScript puros em `src/foton/portal_web/`, sem framework e sem build.
+A CSP só permite scripts do próprio site; fontes vêm do Google Fonts (`fonts.googleapis.com`
+e `fonts.gstatic.com`). O mapa é desenhado em JavaScript próprio (sem biblioteca de grafo).
+
+## API
+
+Prefixo `/api/v1`, só JSON. Rotas de pessoas exigem cookie (`protegido`); rotas `/admin/*`
+exigem papel admin (`so_admin`). Escritas só aceitam `Content-Type: application/json`.
+
+## Identidade visual
+
+Âmbar `#FFB21A`, Ink `#0E1117` (fundo), Sinapse `#3FD0C9` (turquesa), Névoa `#F7F4EC`,
+Grafite `#171C26`, Fumaça `#98A2B3`. Fontes: Space Grotesk (títulos), Inter (texto),
+JetBrains Mono (dados). Marca: sol âmbar com nós turquesa; tagline "Energia que pensa."
+
+## Como mudar o portal
+
+1. Rota nova: função em `criar_portal`, envolvida em `protegido` ou `so_admin`, e entrada na
+   lista `rotas`. Rotas novas fora de `/api/v1/` e `/portal/` precisam entrar em `PREFIXOS_PORTAL`.
+2. Teste em `tests/test_portal.py` (inclua o caso sem login e o caso membro x admin).
+3. Atualize `docs/PORTAL.md` e esta nota. Tire um print para o Glaucio validar.
+
+## Lacunas
+
+- Aprovar e rejeitar aprendizados só pela CLI; o portal apenas mostra os pendentes.
+- Abas Agentes, Custos e Skills das atribuições são vitrine. Nomes Lúmen, Prisma e Zênite são sugestões.
+- `docs/PORTAL.md` ainda fala em "menu da engrenagem" (hoje é "Conta ▾").
