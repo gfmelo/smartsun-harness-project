@@ -34,8 +34,8 @@ def pasta(tmp_path: Path) -> Path:
     d = raiz / "administrativo" / "financeiro" / "conciliacao"
     d.mkdir(parents=True)
     (d / "conciliacao.md").write_text(ROTINA, encoding="utf-8")
-    (raiz / "administrativo" / "rh").mkdir(parents=True)
-    (raiz / "administrativo" / "rh" / "folha.txt").write_text(
+    (raiz / "administrativo" / "fiscal").mkdir(parents=True)
+    (raiz / "administrativo" / "fiscal" / "folha.txt").write_text(
         "Folha de pagamento\n\nA folha fecha no dia 25. Enviar para a contabilidade.", encoding="utf-8"
     )
     (raiz / "comercial" / "vendas").mkdir(parents=True)
@@ -72,9 +72,9 @@ def test_ingestao_incremental_e_remocao(base, pasta):
     ingerir_pasta(base, pasta)
     rel = ingerir_pasta(base, pasta)
     assert len(rel.sem_mudanca) == 3 and not rel.novos_ou_alterados
-    (pasta / "administrativo" / "rh" / "folha.txt").unlink()
+    (pasta / "administrativo" / "fiscal" / "folha.txt").unlink()
     rel = ingerir_pasta(base, pasta)
-    assert rel.removidos == ["administrativo/rh/folha.txt"]
+    assert rel.removidos == ["administrativo/fiscal/folha.txt"]
     assert not base.buscar("folha de pagamento dia 25", setor="administrativo", limite=5) or all(
         r.titulo != "Folha de pagamento" for r in base.buscar("folha de pagamento dia 25")
     )
@@ -147,7 +147,7 @@ def test_filtros_hierarquia_e_estrutura(base, pasta):
     assert {r.cofre for r in base.buscar("proposta diretoria usina", limite=10)} >= {"comercial"}
     assert all(r.cofre == "administrativo" for r in base.buscar("proposta diretoria", cofres=["administrativo"]))
     assert base.buscar("folha", cofres=[]) == []
-    assert all(r.setor == "rh" for r in base.buscar("folha contabilidade", setor="rh"))
+    assert all(r.setor == "fiscal" for r in base.buscar("folha contabilidade", setor="fiscal"))
     arvore = {c["cofre"]: c for c in base.estrutura()}
     assert set(arvore) == {"administrativo", "comercial"}
     assert arvore["administrativo"]["documentos"] == 2

@@ -13,6 +13,8 @@ Cada item foi uma escolha feita sem confirmação. Marque o que mudar.
    lida das pastas `conhecimento/<cofre>/<setor>/<atribuição>/` ou do cabeçalho YAML.
    Ex.: administrativo > financeiro > contas-a-pagar. **Confirmado (13/dez):** Financeiro é um
    setor do cofre Administrativo, e as atribuições ficam ligadas ao setor.
+   **Setores atuais (13/dez):** só Financeiro e Fiscal ("Processos" no levantamento).
+   As atribuições de cada um ainda são sugestão (ver `conhecimento/administrativo/*/_LEIA-ME.md`).
 5. **Aprendizados dos bots** entram como `pendente`, já aparecem na busca (marcados)
    e uma pessoa aprova/rejeita pela linha de comando. Configurável.
 6. **Os bots não ingerem documentos nem aprovam aprendizados**: isso é só pela CLI.

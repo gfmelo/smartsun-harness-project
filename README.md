@@ -24,13 +24,20 @@ Brainiac da Softcom: cofre = cofre, setor = squad, atribuição = produto.
 administrativo                 <- cofre
   financeiro                   <- setor
     contas-a-pagar             <- atribuição
-    conciliacao
-  rh
-    folha
-comercial
-  vendas
-    propostas
+    conciliacao-bancaria
+    usinas
+    custos-fixos
+  fiscal                       <- setor ("Processos" no levantamento financeiro)
+    recebimento-de-documentos
+    entrada-de-notas
+    escrituracao-sped
+comercial, diretoria...        <- cofres futuros
 ```
+
+Por enquanto o cofre Administrativo tem só os setores **Financeiro** e
+**Fiscal**. As atribuições acima são uma sugestão tirada do levantamento de
+processos e ainda precisam ser confirmadas; cada setor tem um `_LEIA-ME.md`
+em `conhecimento/` com essa lista.
 
 Cada bot só enxerga os cofres liberados no seu token.
 
@@ -79,6 +86,9 @@ conhecimento/
       contas-a-pagar/              <- atribuição
         rotina-diaria.md
       levantamento-financeiro.pdf  <- sem atribuição
+    fiscal/                        <- setor
+      entrada-de-notas/
+        nf-weg-triangulacao.md
 ```
 
 As pastas definem cofre, setor e atribuição; o cabeçalho YAML (`cofre:`,
