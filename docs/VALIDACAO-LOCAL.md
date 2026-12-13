@@ -14,6 +14,20 @@ O que muda em relação ao [deploy na VPS](DEPLOY.md):
 | `FOTON_HOSTS_PERMITIDOS` | vazio | o domínio |
 | Firewall | não precisa abrir 80/443 | abre 80/443 |
 
+### Se a VM for uma distribuição WSL (Windows)
+
+- Trabalhe em `~` (ex.: `cd ~`), nunca em `/mnt/c/...`: o disco do Windows é lento e
+  muda permissões.
+- Ubuntu 24.04 no WSL já vem com systemd. Confira: `ps -p 1 -o comm=` deve mostrar `systemd`.
+  Se não, crie `/etc/wsl.conf` com `[boot]` e `systemd=true` e rode `wsl --shutdown` no PowerShell.
+- Use o Docker instalado **dentro** da WSL (passo 1). Se o Docker Desktop estiver com
+  integração WSL ligada para esta distro, `docker version` já funciona e o passo de instalação
+  pode ser pulado.
+- O WSL encaminha `localhost`: abra `http://localhost:8000` direto no navegador do Windows,
+  sem túnel SSH (passo 5).
+- Para imitar a VPS (4 vCPU, 8 GB), opcional: em `C:\Users\<você>\.wslconfig` coloque
+  `[wsl2]`, `memory=8GB`, `processors=4` e rode `wsl --shutdown`.
+
 ---
 
 ## 1. Na VM: Docker e código
