@@ -1,6 +1,6 @@
 # Deploy do Fóton na VPS (HostGator)
 
-Passo a passo para o primeiro deploy. Quem executa digita as senhas **só no
+Passo a passo para o deploy na VPS. Antes, valide numa VM local: [VALIDACAO-LOCAL.md](VALIDACAO-LOCAL.md). Quem executa digita as senhas **só no
 terminal da VPS**. Nunca cole senha, chave SSH ou token em chat ou e-mail.
 
 Valores que você precisa ter em mãos (não ficam neste repositório):
