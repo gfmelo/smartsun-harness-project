@@ -76,7 +76,7 @@ Com embedder de teste: 15 bots p95 ~145 ms; 30 bots p95 ~230 ms.
 | `421`/`400` Invalid Host | `FOTON_HOSTS_PERMITIDOS` sem o domínio (ou sem `127.0.0.1:*`) |
 | login não "pega" em http | `FOTON_COOKIE_SEGURO=true` sem HTTPS: use `https://localhost` (WSL) ou o domínio |
 | aviso de certificado na WSL | raiz do Caddy não importada no Windows (passo 4 da validação) |
-| `unauthorized_client` ao conectar | aplicativo aguardando aprovação no portal |
+| página "Aplicativo aguardando aprovação" ao conectar | aprovar o aplicativo no portal e conectar de novo |
 | `401` no bot | token expirado, conexão revogada, usuário desativado ou cliente desativado |
 | `429` no bot | mais de 120 chamadas por minuto |
 | erro "indexado com o modelo ..." | `FOTON_MODELO_EMBEDDINGS` diferente do usado na indexação |

@@ -38,7 +38,7 @@ Sem token, `/mcp` responde 401 com o endereço dos metadados, e o cliente inicia
 | Valor | O que acontece | Onde usar |
 |---|---|---|
 | `fechado` (padrão do código) | `/register` não existe; só o admin cadastra | quando todos os aplicativos aceitam `client_id` fixo |
-| `aprovacao` | o aplicativo se registra, mas fica **aguardando aprovação**; até o admin aprovar, `/authorize` devolve `unauthorized_client` | VPS e WSL (o OpenBot só conecta assim) |
+| `aprovacao` | o aplicativo se registra, mas fica **aguardando aprovação**; até o admin aprovar, `/authorize` leva a uma página do Fóton "Aplicativo aguardando aprovação" | VPS e WSL (o OpenBot só conecta assim) |
 | `aberto` | registrou, já pode pedir login | nunca na VPS; só teste rápido |
 
 O nome antigo `FOTON_OAUTH_REGISTRO_ABERTO=true` ainda vale como `aberto` quando

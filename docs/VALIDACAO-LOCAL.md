@@ -112,7 +112,7 @@ Pasta das rotinas: `conhecimento/administrativo/<financeiro|fiscal>/<atribuiçã
 ## 6. OAuth: OpenBot com aprovação do admin
 
 1. No OpenBot, use o MCP `https://localhost/mcp` e clique em conectar.
-2. A tentativa volta com "aguardando aprovação" (`unauthorized_client`).
+2. O navegador abre a página do Fóton "Aplicativo aguardando aprovação".
 3. No portal (`https://localhost`), **Conta ▾ > Usuários e acessos > Aplicativos
    autorizados**: o OpenBot aparece como **Aguardando aprovação**. Confira a URI de
    retorno e clique em **Aprovar**.

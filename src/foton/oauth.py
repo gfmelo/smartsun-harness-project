@@ -107,10 +107,9 @@ class FotonOAuth:
     async def authorize(self, client: OAuthClientInformationFull, params: AuthorizationParams) -> str:
         c = await run_in_threadpool(self.base.oauth_cliente, client.client_id)
         if not c or not c["ativo"]:
-            raise AuthorizeError(
-                "unauthorized_client",
-                "Aplicativo aguardando aprovação do administrador do Fóton. Tente de novo depois da aprovação.",
-            )
+            # Aguardando aprovação: em vez de devolver o erro ao aplicativo (que costuma mostrar só
+            # "login recusado"), o navegador vai a uma página do Fóton que explica o motivo.
+            return f"{self.issuer}/portal/autorizar?aguardando=1"
         escopos = [s for s in (params.scopes or ESCOPOS) if s in ESCOPOS]
         if not escopos:
             raise AuthorizeError("invalid_scope", f"Escopos aceitos: {' '.join(ESCOPOS)}")

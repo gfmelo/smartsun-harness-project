@@ -3,6 +3,7 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pedido = new URLSearchParams(location.search).get('pedido') || '';
+const aguardando = new URLSearchParams(location.search).has('aguardando');
 const ESCOPOS = {
   'conhecimento:ler': ['Ler a base de conhecimento', 'Buscar e ler rotinas, documentos e aprendizados aprovados dos cofres que você acessa.'],
   'conhecimento:propor': ['Propor aprendizados', 'Enviar aprendizados para revisão, só nas atribuições do seu acesso. Nada entra na base sem aprovação de uma pessoa.'],
@@ -18,6 +19,7 @@ async function api(caminho, opcoes = {}) {
 const json = corpo => ({method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(corpo)});
 
 async function carregar() {
+  if (aguardando) { $('#etit').textContent = 'Aplicativo aguardando aprovação'; return falha('Este aplicativo se registrou no Fóton e está aguardando a aprovação de um administrador. O administrador aprova em Conta ▾ > Usuários e acessos > Aplicativos autorizados. Depois disso, volte ao aplicativo e conecte de novo.'); }
   if (!pedido) return falha('O link não traz um pedido de autorização. Volte ao aplicativo e tente conectar de novo.');
   const r = await api('/oauth/pedido?pedido=' + encodeURIComponent(pedido));
   if (r.status === 401) { tela('login'); $('#em').focus(); return; }

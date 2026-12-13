@@ -58,7 +58,7 @@ Cliente MCP           Fóton (SDK MCP + FotonOAuth)        Portal               
 | Como entra | Configuração |
 |---|---|
 | Cadastro pelo admin (padrão) | `foton cliente criar <client_id> --nome ... --redirect <uri>` ou portal > Aplicativos autorizados |
-| Registro dinâmico (RFC 7591) | `FOTON_OAUTH_REGISTRO=aprovacao`: o cliente nasce `cadastro=automatico`, `ativo=0` (situação `aguardando`); `get_client` devolve o cliente para que `/authorize` responda `unauthorized_client` com o motivo; o admin aprova no portal (`POST /api/v1/admin/clientes/{id}/aprovar`, grava `aprovado_em`/`aprovado_por`) ou recusa (apaga). `aberto`: nasce ativo. Consentimento de cliente automático mostra aviso |
+| Registro dinâmico (RFC 7591) | `FOTON_OAUTH_REGISTRO=aprovacao`: o cliente nasce `cadastro=automatico`, `ativo=0` (situação `aguardando`); `get_client` devolve o cliente e `authorize` manda o navegador a `/portal/autorizar?aguardando=1`, que explica o motivo (o OpenBot só mostraria "login recusado" com o erro OAuth); o admin aprova no portal (`POST /api/v1/admin/clientes/{id}/aprovar`, grava `aprovado_em`/`aprovado_por`) ou recusa (apaga). `aberto`: nasce ativo. Consentimento de cliente automático mostra aviso |
 
 Exemplos de `client_id` usados na validação: `foton-claude-code` (retorno
 `http://localhost:8767/callback`) e `foton-claude-ai` (retornos `https://claude.ai/api/mcp/auth_callback`

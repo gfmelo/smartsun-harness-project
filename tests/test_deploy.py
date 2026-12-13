@@ -66,9 +66,10 @@ def test_registro_com_aprovacao_do_admin(tmp_path):
         c = base.oauth_cliente(cid)
         assert c["situacao"] == "aguardando" and not c["ativo"] and c["cadastro"] == "automatico"
 
-        # antes da aprovação: volta ao aplicativo com unauthorized_client, sem abrir consentimento
+        # antes da aprovação: página do Fóton explicando, sem pedido de consentimento
         r = _authorize(cliente, cid)
-        assert r.status_code == 302 and "error=unauthorized_client" in r.headers["location"]
+        assert r.status_code == 302 and r.headers["location"] == "https://foton.teste/portal/autorizar?aguardando=1"
+        assert base._ler("SELECT COUNT(*) FROM oauth_pedidos")[0][0] == 0
 
         # admin vê o pedido no portal e aprova
         cliente.post("/api/v1/sessao", json={"email": "adm@exemplo.com", "senha": "senha-admin-123"})

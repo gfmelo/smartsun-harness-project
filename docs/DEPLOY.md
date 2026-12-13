@@ -171,7 +171,7 @@ Entre em `https://<DOMINIO>`. Para outras pessoas use `--acesso administrativo/f
 **Bots por OAuth** ([OAUTH.md](OAUTH.md)):
 
 - **OpenBot** (se registra sozinho): no OpenBot, adicione o MCP `https://<DOMINIO>/mcp` e
-  clique em conectar. A primeira tentativa volta com "aguardando aprovação". No portal,
+  clique em conectar. A primeira tentativa abre a página "Aplicativo aguardando aprovação". No portal,
   Conta ▾ > Usuários e acessos > Aplicativos autorizados, clique em **Aprovar** (confira a
   URI de retorno). Conecte de novo, entre com a conta da pessoa e autorize.
 - **Claude Code / Claude.ai** (client_id fixo):
@@ -249,7 +249,7 @@ docker compose exec foton foton diagnostico
 | Caddy não emite certificado | DNS ainda não aponta para `<IP>` ou portas 80/443 fechadas |
 | `421`/`400` Invalid Host | `FOTON_HOSTS_PERMITIDOS` sem o domínio |
 | `401` nos bots | acesso venceu ou foi revogado: conectar de novo no aplicativo |
-| `unauthorized_client` ao conectar | aplicativo aguardando aprovação no portal |
+| página "Aplicativo aguardando aprovação" ao conectar | aprovar o aplicativo no portal e conectar de novo |
 | contêiner reiniciando com erro do modelo | cache ausente e download bloqueado (429): ver "Modelo de embeddings" no passo 4 |
 | `429` nos bots | mais de 120 chamadas/min do mesmo bot |
 | `permission denied` em `dados/` | faltou `sudo chown -R 1000:1000 dados` |
