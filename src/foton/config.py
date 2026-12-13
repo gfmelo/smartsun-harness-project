@@ -20,11 +20,48 @@ def _bool(valor: str | None, padrao: bool) -> bool:
 @dataclass(frozen=True)
 class Bot:
     nome: str
-    # Cofres que o bot pode ler e gravar. None = todos.
+    # Cofres que o bot pode LER. None = todos.
     cofres: frozenset[str] | None = None
+    # Onde o bot pode GRAVAR aprendizados: tuplas (cofre, setor|None, atribuicao|None).
+    # None = qualquer lugar dos cofres que ele lê.
+    escrita: tuple[tuple[str, str | None, str | None], ...] | None = None
+    # Para acesso via OAuth: e-mail da pessoa, id da conexão e escopos concedidos.
+    dono: str | None = None
+    token_id: int | None = None
+    escopos: frozenset[str] | None = None  # None = todos (stdio e tokens legados)
+
+    @classmethod
+    def do_acesso(cls, nome: str, acesso: list[dict] | None, **kw) -> "Bot":
+        """Bot a partir do acesso de um usuário ([{cofre, setor?, atribuicao?}], None = tudo).
+        Regra confirmada pelo Glaucio (13/dez): lê o cofre inteiro, grava só no escopo."""
+        if acesso is None:
+            return cls(nome, None, None, **kw)
+        escopos = tuple((a["cofre"], a.get("setor"), a.get("atribuicao")) for a in acesso)
+        return cls(nome, frozenset(e[0] for e in escopos), escopos, **kw)
+
+    @property
+    def chave(self) -> str:
+        """Identifica o bot no limite de taxa."""
+        return f"token:{self.token_id}" if self.token_id is not None else self.nome
 
     def pode(self, cofre: str | None) -> bool:
         return self.cofres is None or (cofre is not None and cofre in self.cofres)
+
+    def pode_gravar(self, cofre: str | None, setor: str | None, atribuicao: str | None) -> bool:
+        if not self.pode(cofre):
+            return False
+        if self.escrita is None:
+            return True
+        return any(
+            c == cofre and (s is None or s == setor) and (a is None or a == atribuicao)
+            for c, s, a in self.escrita
+        )
+
+    def escopo_texto(self) -> list[str]:
+        if self.escrita is None:
+            return ["todos os cofres" if self.cofres is None else f"{c} (inteiro)" for c in sorted(self.cofres or [])] \
+                if self.cofres is not None else ["todos os cofres"]
+        return ["/".join(x for x in e if x) for e in self.escrita]
 
 
 BOT_LOCAL = Bot("local")
@@ -47,7 +84,7 @@ def ler_tokens(valor: str | None) -> dict[str, Bot]:
         cofres = None
         if len(partes) > 2 and partes[2].strip():
             cofres = frozenset(c for c in (normalizar(x) for x in partes[2].split("|")) if c)
-        tokens[token] = Bot(nome, cofres)
+        tokens[token] = Bot(nome, cofres)  # tokens do .env (modo legado): sem restrição de escrita
     return tokens
 
 
@@ -76,6 +113,10 @@ class Config:
     # Limites por bot (proteção contra bot em loop).
     requisicoes_por_minuto: int = 120
     aprendizados_por_dia: int = 50
+    # OAuth (bots e agentes entram com o login da pessoa, ver oauth.py).
+    oauth_access_segundos: int = 600        # access token curto (10 min, como no Brainiac)
+    oauth_refresh_dias: int = 30            # refresh com rotação; 0 = sem expiração
+    oauth_registro_aberto: bool = False     # registro dinâmico de clientes (RFC 7591)
     # Quantos cálculos de embedding rodam ao mesmo tempo.
     embeddings_simultaneos: int = 2
     # Portal web (pessoas). URL pública mostrada nas telas de conexão, ex.:
@@ -89,6 +130,11 @@ class Config:
     estrutura: Path | None = None
     # Cookie só por HTTPS (desligue apenas em teste local sem HTTPS).
     cookie_seguro: bool = True
+
+    @property
+    def url_oauth(self) -> str:
+        """Emissor OAuth: a URL pública, ou http://localhost:<porta> em teste local."""
+        return (self.url_publica or f"http://localhost:{self.porta}").rstrip("/")
 
     @classmethod
     def do_ambiente(cls) -> "Config":
@@ -107,6 +153,9 @@ class Config:
             requisicoes_por_minuto=int(e.get("FOTON_REQUISICOES_POR_MINUTO", cls.requisicoes_por_minuto)),
             aprendizados_por_dia=int(e.get("FOTON_APRENDIZADOS_POR_DIA", cls.aprendizados_por_dia)),
             embeddings_simultaneos=int(e.get("FOTON_EMBEDDINGS_SIMULTANEOS", cls.embeddings_simultaneos)),
+            oauth_access_segundos=int(e.get("FOTON_OAUTH_ACCESS_SEGUNDOS", cls.oauth_access_segundos)),
+            oauth_refresh_dias=int(e.get("FOTON_OAUTH_REFRESH_DIAS", cls.oauth_refresh_dias)),
+            oauth_registro_aberto=_bool(e.get("FOTON_OAUTH_REGISTRO_ABERTO"), False),
             url_publica=e.get("FOTON_URL_PUBLICA", ""),
             cofres_previstos=_lista(e.get("FOTON_COFRES_PREVISTOS")) or ["administrativo", "comercial", "diretoria"],
             cookie_seguro=_bool(e.get("FOTON_COOKIE_SEGURO"), True),

@@ -1,0 +1,193 @@
+"""Servidor de autorização OAuth do Fóton (estilo Brainiac).
+
+Fluxo (OAuth 2.1, Authorization Code + PKCE S256, clientes públicos):
+  1. O cliente MCP (Claude, Open Bot, ...) abre /authorize no navegador.
+  2. O Fóton guarda o pedido e redireciona para /portal/autorizar?pedido=<id>.
+  3. A pessoa entra com e-mail e senha do portal e consente (Permitir/Negar).
+  4. O portal chama Base.oauth_decidir(), que devolve a URL de retorno com o código.
+  5. O cliente troca o código em /token por um access token curto e um refresh token.
+  6. O access token vale para /mcp com o acesso da pessoa NAQUELE momento:
+     lê os cofres dela e grava aprendizados só nas atribuições dela.
+
+Clientes são cadastrados pelo admin (`foton cliente criar`); registro dinâmico
+só se FOTON_OAUTH_REGISTRO_ABERTO=true. Os tokens fixos de FOTON_TOKENS seguem
+aceitos como modo legado (servidor a servidor).
+"""
+
+from __future__ import annotations
+
+import time
+
+from mcp.server.auth.provider import (
+    AccessToken,
+    AuthorizationCode,
+    AuthorizationParams,
+    AuthorizeError,
+    RefreshToken,
+    RegistrationError,
+    TokenError,
+)
+from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
+from starlette.concurrency import run_in_threadpool
+
+from .auth import bot_do_token
+from .base import Base
+from .config import Config
+
+ESCOPO_LER = "conhecimento:ler"
+ESCOPO_PROPOR = "conhecimento:propor"
+ESCOPOS = [ESCOPO_LER, ESCOPO_PROPOR]
+
+
+class FotonOAuth:
+    """Implementa OAuthAuthorizationServerProvider do SDK do MCP sobre a Base (SQLite)."""
+
+    def __init__(self, config: Config, base: Base):
+        self.config = config
+        self.base = base
+        self.issuer = config.url_oauth.rstrip("/")
+
+    # ------------------------------------------------------------- clientes
+    async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
+        c = await run_in_threadpool(self.base.oauth_cliente, client_id)
+        if not c or not c["ativo"]:
+            return None
+        return OAuthClientInformationFull(
+            client_id=c["client_id"],
+            client_name=c["nome"],
+            redirect_uris=c["redirect_uris"],
+            token_endpoint_auth_method="none",  # cliente público com PKCE
+            grant_types=["authorization_code", "refresh_token"],
+            response_types=["code"],
+            scope=" ".join(ESCOPOS),
+        )
+
+    async def register_client(self, client_info: OAuthClientInformationFull) -> None:
+        if not self.config.oauth_registro_aberto:
+            raise RegistrationError("invalid_client_metadata", "Registro aberto desligado; peça ao admin")
+        try:
+            await run_in_threadpool(
+                self.base.salvar_oauth_cliente,
+                client_info.client_id,
+                client_info.client_name or client_info.client_id,
+                [str(u) for u in client_info.redirect_uris or []],
+            )
+        except ValueError as e:
+            raise RegistrationError("invalid_redirect_uri", str(e)) from e
+        self.base.auditar("sistema", "cliente.registrar", client_info.client_id)
+
+    # ----------------------------------------------------------- autorização
+    async def authorize(self, client: OAuthClientInformationFull, params: AuthorizationParams) -> str:
+        escopos = [s for s in (params.scopes or ESCOPOS) if s in ESCOPOS]
+        if not escopos:
+            raise AuthorizeError("invalid_scope", f"Escopos aceitos: {' '.join(ESCOPOS)}")
+        pedido = await run_in_threadpool(
+            self.base.oauth_criar_pedido,
+            client.client_id,
+            {
+                "state": params.state,
+                "scopes": escopos,
+                "code_challenge": params.code_challenge,
+                "redirect_uri": str(params.redirect_uri),
+                "redirect_uri_provided_explicitly": params.redirect_uri_provided_explicitly,
+                "resource": params.resource,
+            },
+        )
+        return f"{self.issuer}/portal/autorizar?pedido={pedido}"
+
+    async def load_authorization_code(self, client: OAuthClientInformationFull, authorization_code: str):
+        d = await run_in_threadpool(self.base.oauth_codigo, authorization_code, client.client_id)
+        if not d:
+            return None
+        return AuthorizationCode(
+            code=authorization_code,
+            scopes=d["scopes"],
+            expires_at=d["expira_em"],
+            client_id=d["client_id"],
+            code_challenge=d["code_challenge"],
+            redirect_uri=d["redirect_uri"],
+            redirect_uri_provided_explicitly=bool(d["redirect_uri_provided_explicitly"]),
+            resource=d.get("resource"),
+            subject=d["email"],
+        )
+
+    async def exchange_authorization_code(
+        self, client: OAuthClientInformationFull, authorization_code: AuthorizationCode
+    ) -> OAuthToken:
+        if not await run_in_threadpool(self.base.oauth_consumir_codigo, authorization_code.code):
+            raise TokenError("invalid_grant", "Código já usado ou expirado")
+        conexao = await run_in_threadpool(
+            self.base.oauth_criar_conexao,
+            client.client_id,
+            authorization_code.subject,
+            authorization_code.scopes,
+            authorization_code.resource,
+        )
+        return await run_in_threadpool(self._emitir_par, conexao, authorization_code.scopes)
+
+    def _emitir_par(self, conexao_id: int, escopos: list[str]) -> OAuthToken:
+        agora = int(time.time())
+        access = self.base.oauth_emitir(conexao_id, "access", agora + self.config.oauth_access_segundos)
+        dias = self.config.oauth_refresh_dias
+        refresh = self.base.oauth_emitir(conexao_id, "refresh", agora + dias * 86400 if dias else None)
+        return OAuthToken(
+            access_token=access,
+            expires_in=self.config.oauth_access_segundos,
+            scope=" ".join(escopos),
+            refresh_token=refresh,
+        )
+
+    # --------------------------------------------------------------- refresh
+    async def load_refresh_token(self, client: OAuthClientInformationFull, refresh_token: str):
+        d = await run_in_threadpool(self.base.oauth_token, refresh_token, "refresh")
+        if not d or d["client_id"] != client.client_id:
+            return None
+        return RefreshToken(
+            token=refresh_token,
+            client_id=d["client_id"],
+            scopes=d["escopos"],
+            expires_at=d["expira_em"],
+            resource=d["resource"],
+            subject=d["email"],
+        )
+
+    async def exchange_refresh_token(
+        self, client: OAuthClientInformationFull, refresh_token: RefreshToken, scopes: list[str]
+    ) -> OAuthToken:
+        d = await run_in_threadpool(self.base.oauth_token, refresh_token.token, "refresh")
+        if not d:
+            raise TokenError("invalid_grant", "Refresh token inválido")
+        escopos = [s for s in (scopes or d["escopos"]) if s in d["escopos"]]
+        if scopes and len(escopos) != len(scopes):
+            raise TokenError("invalid_scope", "Escopo maior que o concedido")
+        # rotação: o refresh usado deixa de valer
+        await run_in_threadpool(self.base.oauth_revogar_token, refresh_token.token)
+        return await run_in_threadpool(self._emitir_par, d["conexao_id"], escopos)
+
+    # ---------------------------------------------------------------- acesso
+    async def load_access_token(self, token: str) -> AccessToken | None:
+        d = await run_in_threadpool(self.base.oauth_token, token, "access")
+        if d:
+            return AccessToken(
+                token=token,
+                client_id=d["client_id"],
+                scopes=d["escopos"],
+                expires_at=d["expira_em"],
+                resource=d["resource"],
+                subject=d["email"],
+                claims={"conexao_id": d["conexao_id"]},
+            )
+        # modo legado: token fixo do FOTON_TOKENS (sem usuário; acesso definido no .env)
+        bot = bot_do_token(f"Bearer {token}", self.config.tokens)
+        if bot:
+            return AccessToken(token=token, client_id=f"legado:{bot.nome}", scopes=list(ESCOPOS),
+                               claims={"legado": bot.nome})
+        return None
+
+    async def revoke_token(self, token) -> None:
+        if isinstance(token, RefreshToken):
+            d = await run_in_threadpool(self.base.oauth_token, token.token, "refresh")
+            if d:
+                await run_in_threadpool(self.base.revogar_conexao, d["conexao_id"], None, d["email"])
+                return
+        await run_in_threadpool(self.base.oauth_revogar_token, token.token)

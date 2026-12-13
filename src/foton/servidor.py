@@ -1,6 +1,7 @@
 """Servidor MCP do Fóton.
 
 Ferramentas expostas aos bots:
+  - identidade            : quem é o bot, de quem é o token e o escopo dele
   - estrutura_conhecimento: árvore cofre > setor > atribuição
   - buscar_conhecimento  : busca híbrida (significado + palavras) na base
   - ler_documento        : texto completo de um documento
@@ -23,10 +24,16 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from . import __version__
-from .auth import AutenticacaoToken, bot_do_token
+from mcp.server.auth.middleware.auth_context import get_access_token
+from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
+from mcp.server.auth.provider import AccessToken
+from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
+
+from .auth import LimitePorBot, bot_do_token
 from .base import STATUS_APROVADO, STATUS_PENDENTE, STATUS_REJEITADO, Base, normalizar
 from .config import BOT_LOCAL, Bot, Config
 from .portal import criar_portal, e_rota_do_portal
+from .oauth import ESCOPO_LER, ESCOPO_PROPOR, ESCOPOS, FotonOAuth
 from .trechos import dividir
 
 INSTRUCOES = """\
@@ -61,20 +68,62 @@ def _resultado(r) -> dict[str, Any]:
     }
 
 
-def criar_servidor(config: Config, base: Base) -> MCPServer:
-    mcp = MCPServer(name="foton", title="Fóton", version=__version__, instructions=INSTRUCOES)
+def _token_da_requisicao(ctx: Context | None) -> AccessToken | None:
+    """Access token validado pelo SDK para esta requisição (None em stdio/testes)."""
+    try:
+        req = ctx.request_context.request if ctx is not None else None
+    except (ValueError, AttributeError):
+        req = None
+    usuario = getattr(req, "scope", {}).get("user") if req is not None else None
+    if isinstance(usuario, AuthenticatedUser):
+        return usuario.access_token
+    return get_access_token()
+
+
+def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPServer:
+    kw: dict[str, Any] = {}
+    if oauth:
+        url = config.url_oauth
+        kw["auth_server_provider"] = FotonOAuth(config, base)
+        kw["auth"] = AuthSettings(
+            issuer_url=url,
+            resource_server_url=f"{url}/mcp",
+            service_documentation_url=f"{url}/",
+            required_scopes=[ESCOPO_LER],
+            client_registration_options=ClientRegistrationOptions(
+                enabled=config.oauth_registro_aberto, valid_scopes=ESCOPOS, default_scopes=ESCOPOS
+            ),
+            revocation_options=RevocationOptions(enabled=True),
+            validate_token_resource=False,
+        )
+    mcp = MCPServer(name="foton", title="Fóton", version=__version__, instructions=INSTRUCOES, **kw)
 
     def _bot(ctx: Context | None) -> Bot:
-        try:
-            headers = ctx.headers if ctx is not None else None
-        except ValueError:
-            headers = None
-        if not headers:
+        tok = _token_da_requisicao(ctx)
+        if tok is None:
+            try:
+                headers = ctx.headers if ctx is not None else None
+            except ValueError:
+                headers = None
+            if headers and headers.get("authorization"):  # sem OAuth configurado: token legado
+                bot = bot_do_token(headers.get("authorization"), config.tokens)
+                if bot is None:
+                    raise PermissionError("token inválido")
+                return bot
             return BOT_LOCAL  # stdio: uso local, sem restrição
-        bot = bot_do_token(headers.get("authorization"), config.tokens)
-        if bot is None:  # o middleware já barra; isto é só defesa extra
-            raise PermissionError("token inválido")
-        return bot
+        claims = tok.claims or {}
+        if "legado" in claims:
+            bot = next((b for b in config.tokens.values() if b.nome == claims["legado"]), None)
+            if bot is None:
+                raise PermissionError("token inválido")
+            return bot
+        u = base.usuario(tok.subject or "")
+        if not u or not u["ativo"]:
+            raise PermissionError("usuário desativado")
+        cliente = base.oauth_cliente(tok.client_id)
+        nome = f"{cliente['nome'] if cliente else tok.client_id} ({u['email']})"
+        return Bot.do_acesso(nome, u["acesso"], dono=u["email"], token_id=claims.get("conexao_id"),
+                             escopos=frozenset(tok.scopes))
 
     def _cofres(bot: Bot, cofre: str | None) -> list[str] | None:
         """Cofres em que a operação pode atuar (None = todos)."""
@@ -84,6 +133,19 @@ def criar_servidor(config: Config, base: Base) -> MCPServer:
                 raise PermissionError(f"Sem acesso ao cofre '{cofre}'")
             return [c]
         return None if bot.cofres is None else sorted(bot.cofres)
+
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=True))
+    def identidade(ctx: Context | None = None) -> dict[str, Any]:
+        """Quem é você para o Fóton: nome do bot, usuário dono do token, cofres que pode ler
+        e onde pode gravar aprendizados. Chame no início para saber o seu escopo."""
+        bot = _bot(ctx)
+        return {
+            "bot": bot.nome,
+            "dono": bot.dono,
+            "cofres_leitura": "todos" if bot.cofres is None else sorted(bot.cofres),
+            "gravacao": bot.escopo_texto(),
+            "escopos": "todos" if bot.escopos is None else sorted(bot.escopos),
+        }
 
     @mcp.tool(annotations=ToolAnnotations(read_only_hint=True))
     def estrutura_conhecimento(ctx: Context | None = None) -> list[dict[str, Any]]:
@@ -199,6 +261,8 @@ def criar_servidor(config: Config, base: Base) -> MCPServer:
             fonte: de onde veio (ex.: "conversa com Fulano em 12/12", "erro no Omie"). Opcional.
         """
         bot = _bot(ctx)
+        if bot.escopos is not None and ESCOPO_PROPOR not in bot.escopos:
+            raise PermissionError("Esta conexão não tem o escopo conhecimento:propor")
         cofre_n = normalizar(cofre) or normalizar(config.cofre_padrao)
         _cofres(bot, cofre_n)
         titulo = titulo.strip()
@@ -209,6 +273,11 @@ def criar_servidor(config: Config, base: Base) -> MCPServer:
             raise ValueError("Conteúdo muito longo (máx. 20.000 caracteres)")
         if not normalizar(setor):
             raise ValueError("Informe o setor")
+        if not bot.pode_gravar(cofre_n, normalizar(setor), normalizar(atribuicao)):
+            raise PermissionError(
+                "Você só pode gravar aprendizados em: " + ", ".join(bot.escopo_texto())
+                + ". Informe setor e atribuição dentro desse escopo (veja a ferramenta identidade)."
+            )
         hoje = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
         if bot is not BOT_LOCAL and base.aprendizados_desde(bot.nome, hoje.isoformat(timespec="seconds")) >= (
             config.aprendizados_por_dia
@@ -255,10 +324,11 @@ def criar_servidor(config: Config, base: Base) -> MCPServer:
 
 
 def criar_app_http(config: Config, base: Base):
-    """App ASGI: MCP (Streamable HTTP em /mcp, token por bot) + portal web."""
-    if not config.tokens:
-        raise RuntimeError("Defina FOTON_TOKENS (ex.: grok:um-token-longo) antes de abrir o servidor HTTP")
-    mcp = criar_servidor(config, base)
+    """App ASGI: MCP (Streamable HTTP em /mcp, OAuth ou token legado) + portal web.
+
+    Rotas: /mcp (bots), /authorize /token /revoke /.well-known/* (OAuth, servidas pelo SDK),
+    /, /portal/*, /api/v1/* (pessoas, cookie), /saude (livre)."""
+    mcp = criar_servidor(config, base, oauth=True)
     seguranca = None
     if config.hosts_permitidos:
         seguranca = TransportSecuritySettings(
@@ -267,13 +337,13 @@ def criar_app_http(config: Config, base: Base):
             allowed_origins=[f"https://{h}" for h in config.hosts_permitidos],
         )
     app = mcp.streamable_http_app(host=config.host, transport_security=seguranca)
-    bots = AutenticacaoToken(app, config.tokens, config.requisicoes_por_minuto)
+    bots = LimitePorBot(app, config.requisicoes_por_minuto)
     portal = criar_portal(config, base)
 
     async def despachar(scope, receive, send):
-        """Portal (pessoas, cookie) em /, /api/v1 e /portal; o resto (/mcp, /saude)
-        segue para o MCP com token de bot. O lifespan vai sempre ao app do MCP,
-        que mantém o gerenciador de sessões."""
+        """Portal (pessoas, cookie) em /, /api/v1 e /portal; o resto (/mcp, OAuth, /saude)
+        segue para o app do MCP. O lifespan vai sempre ao app do MCP, que mantém o
+        gerenciador de sessões."""
         if scope["type"] == "http" and e_rota_do_portal(scope.get("path", "")):
             await portal(scope, receive, send)
         else:

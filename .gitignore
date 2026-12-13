@@ -8,4 +8,4 @@ dados/
 # documentos reais da SmartSun não vão para o Git (repo público)
 /conhecimento/**
 !/conhecimento/**/
-!/conhecimento/_LEIA-ME.md
+!/conhecimento/**/_LEIA-ME.md

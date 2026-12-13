@@ -59,9 +59,36 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("email")
     s.add_argument("--nome", required=True)
     s.add_argument("--cofres", help="lista separada por vírgula; sem ela, acessa todos")
-    us.add_parser("listar")
-    s = us.add_parser("desativar", help="bloqueia a conta e encerra as sessões")
+    s.add_argument("--acesso", help="escopos separados por vírgula: cofre, cofre/setor ou cofre/setor/atribuicao")
+    s.add_argument("--admin", action="store_true", help="papel admin (gerencia usuários e vê tudo)")
+    s = us.add_parser("editar", help="muda nome, papel ou acesso sem trocar a senha")
     s.add_argument("email")
+    s.add_argument("--nome")
+    s.add_argument("--papel", choices=["admin", "membro"])
+    s.add_argument("--acesso", help='escopos separados por vírgula; "todos" libera tudo')
+    us.add_parser("listar")
+    s = us.add_parser("desativar", help="bloqueia a conta, encerra as sessões e invalida as conexões OAuth")
+    s.add_argument("email")
+
+    c = sub.add_parser("cliente", help="clientes OAuth (aplicativos/bots que podem pedir login)")
+    cs = c.add_subparsers(dest="acao", required=True)
+    s = cs.add_parser("criar", help="cadastra ou atualiza um cliente público (PKCE, sem segredo)")
+    s.add_argument("client_id")
+    s.add_argument("--nome", required=True)
+    s.add_argument("--redirect", action="append", required=True, help="URI de retorno exata (repita para várias)")
+    cs.add_parser("listar")
+    s = cs.add_parser("desativar", help="desativa e revoga todas as conexões do cliente")
+    s.add_argument("client_id")
+
+    k = sub.add_parser("conexao", help="conexões OAuth autorizadas pelas pessoas")
+    ks = k.add_subparsers(dest="acao", required=True)
+    s = ks.add_parser("listar")
+    s.add_argument("email", nargs="?")
+    s = ks.add_parser("revogar")
+    s.add_argument("id", type=int)
+
+    s = sub.add_parser("auditoria", help="últimas ações registradas")
+    s.add_argument("--limite", type=int, default=50)
 
     a = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -148,16 +175,74 @@ def main(argv: list[str] | None = None) -> int:
                 print("senha curta ou diferente", file=sys.stderr)
                 return 1
             cofres = [c for c in (a.cofres or "").split(",") if c.strip()] or None
-            base.salvar_usuario(a.email, a.nome, hash_senha(senha), cofres)
-            print("ok")
+            acesso = [x.strip() for x in (a.acesso or "").split(",") if x.strip()] or None
+            base.salvar_usuario(a.email, a.nome, hash_senha(senha), cofres, acesso=acesso,
+                                papel="admin" if a.admin else None)
+            u = base.usuario(a.email)
+            base.auditar("cli", "usuario.criar", a.email, {"papel": u["papel"], "acesso": u["acesso"]})
+            print(f"ok ({u['papel']})")
+        elif a.acao == "editar":
+            kw = {}
+            if a.nome:
+                kw["nome"] = a.nome
+            if a.papel:
+                kw["papel"] = a.papel
+            if a.acesso:
+                kw["acesso"] = None if a.acesso.strip() == "todos" else [x.strip() for x in a.acesso.split(",")]
+            ok = base.atualizar_usuario(a.email, **kw)
+            if ok:
+                base.auditar("cli", "usuario.editar", a.email, {k: v for k, v in kw.items()})
+            print("ok" if ok else "não encontrado")
+            return 0 if ok else 1
         elif a.acao == "listar":
             for us_ in base.usuarios():
-                cof = ",".join(us_["cofres"]) if us_["cofres"] is not None else "todos"
-                print(f"{us_['email']:<35} {'ativo' if us_['ativo'] else 'inativo':<8} {cof:<30} {us_['nome']}")
+                esc = "todos" if us_["acesso"] is None else ",".join(
+                    "/".join(x for x in (e["cofre"], e.get("setor"), e.get("atribuicao")) if x) for e in us_["acesso"])
+                print(f"{us_['email']:<35} {us_['papel']:<7} {'ativo' if us_['ativo'] else 'inativo':<8} "
+                      f"{esc:<45} {us_['nome']}")
         elif a.acao == "desativar":
             ok = base.desativar_usuario(a.email)
             print("ok" if ok else "não encontrado")
             return 0 if ok else 1
+        return 0
+
+    if a.cmd == "cliente":
+        if a.acao == "criar":
+            try:
+                base.salvar_oauth_cliente(a.client_id, a.nome, a.redirect)
+            except ValueError as e:
+                print(e, file=sys.stderr)
+                return 1
+            base.auditar("cli", "cliente.salvar", a.client_id, {"redirect_uris": a.redirect})
+            print("ok")
+        elif a.acao == "listar":
+            for cl in base.oauth_clientes():
+                print(f"{cl['client_id']:<28} {'ativo' if cl['ativo'] else 'inativo':<8} {cl['nome']:<25} "
+                      f"{' '.join(cl['redirect_uris'])}")
+        elif a.acao == "desativar":
+            ok = base.desativar_oauth_cliente(a.client_id)
+            if ok:
+                base.auditar("cli", "cliente.desativar", a.client_id)
+            print("ok" if ok else "não encontrado")
+            return 0 if ok else 1
+        return 0
+
+    if a.cmd == "conexao":
+        if a.acao == "listar":
+            for cx in base.conexoes(a.email):
+                est = "ativa" if cx["ativo"] else ("revogada" if cx["revogada_em"] else "expirada")
+                print(f"#{cx['id']:<4} {est:<9} {cx['cliente_nome']:<22} {cx['email']:<30} "
+                      f"{' '.join(cx['escopos']):<40} último uso {cx['ultimo_uso'] or '-'}")
+        elif a.acao == "revogar":
+            ok = base.revogar_conexao(a.id, ator="cli")
+            print("ok" if ok else "não encontrada ou já revogada")
+            return 0 if ok else 1
+        return 0
+
+    if a.cmd == "auditoria":
+        for ev in base.auditoria(a.limite):
+            det = json.dumps(ev["detalhes"], ensure_ascii=False) if ev["detalhes"] else ""
+            print(f"{ev['quando']}  {ev['ator']:<25} {ev['acao']:<18} {ev['alvo'] or '':<25} {det}")
         return 0
 
     if a.cmd in ("aprovar", "rejeitar"):

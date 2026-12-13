@@ -17,20 +17,27 @@ Equipe ──rotinas──▶ conhecimento/ ──foton ingerir──▶ ┌─�
 
 O conhecimento é dividido em **cofres** (Administrativo agora; Comercial,
 Diretoria etc. depois). Dentro de cada cofre há **setores** e, dentro deles,
-**atribuições**. Paralelo com o Brainiac da Softcom: cofre = cofre,
-setor = squad, atribuição = produto.
+**atribuições** ligadas a cada setor. Paralelo com o
+Brainiac da Softcom: cofre = cofre, setor = squad, atribuição = produto.
 
 ```
 administrativo                 <- cofre
   financeiro                   <- setor
     contas-a-pagar             <- atribuição
-    conciliacao
-  rh
-    folha
-comercial
-  vendas
-    propostas
+    conciliacao-bancaria
+    usinas
+    custos-fixos
+  fiscal                       <- setor ("Processos" no levantamento financeiro)
+    recebimento-de-documentos
+    entrada-de-notas
+    escrituracao-sped
+comercial, diretoria...        <- cofres futuros
 ```
+
+Por enquanto o cofre Administrativo tem só os setores **Financeiro** e
+**Fiscal**. As atribuições acima foram tiradas do levantamento de processos e
+confirmadas (13/dez); cada setor tem um `_LEIA-ME.md`
+em `conhecimento/` com essa lista.
 
 Cada bot só enxerga os cofres liberados no seu token.
 
@@ -62,7 +69,9 @@ comando**, fora do alcance dos bots.
 - **Formatos aceitos:** `.md`, `.txt`, `.pdf` (com texto, não escaneado), `.docx`.
 - **Transporte:** Streamable HTTP em `/mcp`, com token por bot
   (`Authorization: Bearer <token>`). Também roda em stdio para uso local.
-- **Acesso e limites por bot:** cada token diz quais cofres o bot acessa.
+- **Login dos bots por OAuth:** o bot entra com o login de uma pessoa do portal e herda
+  o acesso dela (lê os cofres dela, grava só nas atribuições dela). Ver [docs/OAUTH.md](docs/OAUTH.md).
+- **Limites por bot:**
   Cada bot tem até 120 requisições por minuto (responde 429 acima disso) e
   até 50 aprendizados por dia. Configurável no `.env`.
 - **Concorrência:** testado com 15 bots simultâneos (300 chamadas, 0 erros,
@@ -79,6 +88,9 @@ conhecimento/
       contas-a-pagar/              <- atribuição
         rotina-diaria.md
       levantamento-financeiro.pdf  <- sem atribuição
+    fiscal/                        <- setor
+      entrada-de-notas/
+        nf-weg-triangulacao.md
 ```
 
 As pastas definem cofre, setor e atribuição; o cabeçalho YAML (`cofre:`,

@@ -20,6 +20,7 @@ ROTAS_LIVRES = {"/saude"}
 
 
 def bot_do_token(cabecalho: str | None, tokens: dict[str, Bot]) -> Bot | None:
+    """Tokens fixos do FOTON_TOKENS (modo legado, servidor a servidor)."""
     if not cabecalho or not cabecalho.lower().startswith("bearer "):
         return None
     recebido = cabecalho[7:].strip()
@@ -52,24 +53,27 @@ class LimiteDeTaxa:
             return (1 - fichas) / self.taxa
 
 
-class AutenticacaoToken:
-    def __init__(self, app: ASGIApp, tokens: dict[str, Bot], por_minuto: int = 120):
+class LimitePorBot:
+    """Limite de requisições por token em /mcp. A autenticação em si (OAuth ou token
+    legado) é feita pelo SDK do MCP, que responde 401 com o endereço de login."""
+
+    def __init__(self, app: ASGIApp, por_minuto: int = 120):
         self.app = app
-        self.tokens = tokens
         self.limite = LimiteDeTaxa(por_minuto)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope.get("path") in ROTAS_LIVRES:
+        if scope["type"] != "http" or scope.get("method") != "POST" or scope.get("path") != "/mcp":
             await self.app(scope, receive, send)
             return
         cabecalhos = {k.decode().lower(): v.decode() for k, v in scope.get("headers", [])}
-        bot = bot_do_token(cabecalhos.get("authorization"), self.tokens)
-        if bot is None:
-            await JSONResponse({"erro": "token ausente ou inválido"}, status_code=401)(scope, receive, send)
+        aut = cabecalhos.get("authorization", "")
+        if not aut.lower().startswith("bearer "):
+            await self.app(scope, receive, send)
             return
-        # Só POST conta (chamadas de ferramenta, initialize...). GET/DELETE são
-        # abertura e encerramento de sessão e não devem ser barrados.
-        espera = self.limite.consumir(bot.nome) if scope.get("method") == "POST" else 0.0
+        import hashlib
+
+        chave = hashlib.sha256(aut[7:].strip().encode()).hexdigest()[:16]
+        espera = self.limite.consumir(chave)
         if espera > 0:
             resp = JSONResponse(
                 {"erro": "limite de requisições por minuto atingido", "tentar_em_segundos": round(espera, 1)},
