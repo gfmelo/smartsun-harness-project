@@ -787,14 +787,44 @@ class Base:
             )
 
     def registrar_oauth_cliente(self, client_id: str, nome: str, redirect_uris: list[str], *, aguardar_aprovacao: bool,
-                                max_aguardando: int = 20) -> None:
-        """Registro dinâmico (RFC 7591). Com `aguardar_aprovacao`, o cliente nasce parado até um admin aprovar.
-        Não sobrescreve cliente existente e limita quantos podem ficar aguardando (evita encher o banco)."""
+                                max_aguardando: int = 20) -> str:
+        """Registro dinâmico (RFC 7591). Devolve o client_id que o aplicativo deve usar.
+
+        Alguns aplicativos (o OpenBot) se registram de novo a cada login sem guardar o client_id.
+        Se já existe um cliente automático, ativo ou aguardando, com o mesmo nome e as mesmas URIs
+        de retorno (localhost = 127.0.0.1), ele é reaproveitado: a aprovação do admin continua valendo
+        e não nasce um pedido novo a cada clique. A URI nova equivalente entra na lista do cliente.
+        Com `aguardar_aprovacao`, um cliente novo nasce parado até um admin aprovar. Não sobrescreve
+        cliente existente e limita quantos podem ficar aguardando (evita encher o banco)."""
+        existente = self._cliente_equivalente(nome, redirect_uris)
+        if existente:
+            uris = list(dict.fromkeys(existente["redirect_uris"] + [u.strip() for u in redirect_uris if u.strip()]))
+            if uris != existente["redirect_uris"]:
+                with self._lock_escrita, self._escrita as db:
+                    db.execute("UPDATE oauth_clientes SET redirect_uris=? WHERE client_id=?",
+                               (json.dumps(uris), existente["client_id"]))
+            return existente["client_id"]
         if self.oauth_cliente(client_id.strip()):
             raise ValueError("client_id já cadastrado")
         if aguardar_aprovacao and self.oauth_clientes_aguardando() >= max_aguardando:
             raise ValueError("Muitos aplicativos aguardando aprovação; peça ao administrador")
         self.salvar_oauth_cliente(client_id, nome, redirect_uris, ativo=not aguardar_aprovacao, cadastro="automatico")
+        return client_id.strip()
+
+    def _cliente_equivalente(self, nome: str, redirect_uris: list[str]) -> dict | None:
+        """Cliente automático não desativado, com o mesmo nome, que já aceita todas as URIs pedidas
+        (comparando localhost e 127.0.0.1 como iguais). O mais antigo ganha."""
+        def chave(u: str) -> str:
+            return re.sub(r"^http://127\.0\.0\.1([:/])", r"http://localhost\1", u.strip())
+        pedidas = {chave(u) for u in redirect_uris if u and u.strip()}
+        if not pedidas:
+            return None
+        for r in self._ler("SELECT client_id FROM oauth_clientes WHERE cadastro='automatico' AND nome=? "
+                           "ORDER BY criado_em, client_id", ((nome or "").strip(),)):
+            c = self.oauth_cliente(r["client_id"])
+            if c and c["situacao"] != "desativado" and pedidas <= {chave(u) for u in c["redirect_uris"]}:
+                return c
+        return None
 
     def oauth_clientes_aguardando(self) -> int:
         return self._ler("SELECT COUNT(*) FROM oauth_clientes WHERE ativo=0 AND cadastro='automatico' "

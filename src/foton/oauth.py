@@ -89,18 +89,23 @@ class FotonOAuth:
         modo = self.config.oauth_registro
         if modo not in ("aprovacao", "aberto"):
             raise RegistrationError("invalid_client_metadata", "Registro automático desligado; peça ao admin")
+        pedido_id = client_info.client_id or ""
         try:
-            await run_in_threadpool(
+            client_id = await run_in_threadpool(
                 lambda: self.base.registrar_oauth_cliente(
-                    client_info.client_id or "",
-                    (client_info.client_name or client_info.client_id or "")[:80],
+                    pedido_id,
+                    (client_info.client_name or pedido_id)[:80],
                     [str(u) for u in client_info.redirect_uris or []],
                     aguardar_aprovacao=modo == "aprovacao",
                 )
             )
         except ValueError as e:
             raise RegistrationError("invalid_client_metadata", str(e)) from e
-        await run_in_threadpool(self.base.auditar, "sistema", "cliente.registrar", client_info.client_id,
+        if client_id != pedido_id:
+            # Reaproveitou um cliente equivalente: a resposta do SDK devolve este mesmo objeto.
+            client_info.client_id = client_id
+            return
+        await run_in_threadpool(self.base.auditar, "sistema", "cliente.registrar", client_id,
                                 {"nome": client_info.client_name, "modo": modo})
 
     # ----------------------------------------------------------- autorização

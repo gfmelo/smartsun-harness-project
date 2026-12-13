@@ -98,7 +98,7 @@ def test_recusar_e_limite_de_aguardando(tmp_path):
         assert cliente.post(f"/api/v1/admin/clientes/{cid}/desativar", json={}).status_code == 200
         assert base.oauth_cliente(cid) is None  # recusado = apagado
         for i in range(20):
-            base.registrar_oauth_cliente(f"app-{i:02d}", "X", [REDIRECT], aguardar_aprovacao=True)
+            base.registrar_oauth_cliente(f"app-{i:02d}", f"X{i}", [REDIRECT], aguardar_aprovacao=True)
         assert _registrar(cliente).status_code == 400
     with pytest.raises(ValueError):  # não sobrescreve cliente existente
         base.registrar_oauth_cliente("app-00", "Outro", [REDIRECT], aguardar_aprovacao=False)
@@ -173,3 +173,31 @@ def test_banco_da_v03_ganha_colunas_de_aprovacao(tmp_path):
     base = Base(caminho, HashEmbedder())
     c = base.oauth_cliente("openbot-antigo")
     assert c["situacao"] == "ativo" and c["aprovado_em"] is None  # quem já estava ativo continua ativo
+
+
+def test_openbot_registra_de_novo_a_cada_login(tmp_path):
+    """O OpenBot faz POST /register a cada Sign in e não guarda o client_id: a aprovação
+    do admin precisa continuar valendo (cliente equivalente é reaproveitado)."""
+    base, app = _app(tmp_path, "aprovacao")
+    with app as cliente:
+        primeiro = _registrar(cliente).json()["client_id"]
+        segundo = _registrar(cliente).json()["client_id"]
+        assert segundo == primeiro and len(base.oauth_clientes()) == 1  # aguardando: não acumula pedidos
+        base.aprovar_oauth_cliente(primeiro, "adm@exemplo.com")
+        r = cliente.post("/register", json={"client_name": "OpenBot",
+                                            "redirect_uris": [REDIRECT.replace("localhost", "127.0.0.1")],
+                                            "token_endpoint_auth_method": "none",
+                                            "grant_types": ["authorization_code", "refresh_token"],
+                                            "response_types": ["code"]})
+        assert r.status_code == 201 and r.json()["client_id"] == primeiro
+        c = base.oauth_cliente(primeiro)
+        assert c["situacao"] == "ativo" and len(c["redirect_uris"]) == 2
+        assert "/portal/autorizar?pedido=" in _authorize(cliente, primeiro).headers["location"]
+        # outro nome = outro aplicativo; desativado não é reaproveitado
+        outro = cliente.post("/register", json={"client_name": "Outro", "redirect_uris": [REDIRECT],
+                                                "token_endpoint_auth_method": "none",
+                                                "grant_types": ["authorization_code"], "response_types": ["code"]})
+        assert outro.json()["client_id"] != primeiro
+        base.desativar_oauth_cliente(primeiro)
+        assert _registrar(cliente).json()["client_id"] != primeiro
+        assert cliente.get("/health").json()["ok"] is True

@@ -119,7 +119,8 @@ Pasta das rotinas: `conhecimento/administrativo/<financeiro|fiscal>/<atribuiçã
 4. Conecte de novo no OpenBot, entre com a sua conta e clique em **Autorizar acesso**.
 5. Peça ao bot a ferramenta `identidade`: deve mostrar o seu e-mail e os escopos.
 
-O OpenBot registra um cliente novo se a porta da URI de retorno mudar. Um OpenBot que se
+O OpenBot se registra de novo a cada login; o Fóton devolve o mesmo `client_id` enquanto o nome
+e a URI de retorno forem os mesmos, então basta aprovar uma vez. Se a porta mudar, é um cliente novo. Um OpenBot que se
 registrou na v0.3 (registro aberto) continua ativo depois da atualização; para ensaiar o
 fluxo da VPS, desative-o no portal e conecte de novo.
 

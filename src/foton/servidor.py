@@ -320,6 +320,10 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
     async def saude(_: Request) -> JSONResponse:
         return JSONResponse({"ok": True, "versao": __version__})
 
+    @mcp.custom_route("/health", methods=["GET"])  # nome usado por monitores e clientes MCP
+    async def health(_: Request) -> JSONResponse:
+        return JSONResponse({"ok": True, "versao": __version__})
+
     return mcp
 
 

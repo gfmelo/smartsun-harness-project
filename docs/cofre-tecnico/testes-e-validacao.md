@@ -17,14 +17,14 @@ tags: [testes, pytest, carga, validacao]
 ```bash
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
-pytest -q            # 44 testes, ~5 s, sem rede (embedder hash)
+pytest -q            # 45 testes, ~5 s, sem rede (embedder hash)
 ```
 
 | Arquivo | Cobre |
 |---|---|
 | `tests/test_foton.py` (13) | trechos, ingestão incremental e remoção, cabeçalho YAML, troca de modelo recusada, ferramentas MCP, validação de aprendizado, filtros de hierarquia, tokens por cofre, limites por dia e por minuto, leituras em paralelo |
 | `tests/test_oauth.py` (6) | metadados e 401, fluxo completo com escopo de gravação, negar, desativar, PKCE errado, cliente desconhecido, token legado, último admin, cliente com cadastro automático |
-| `tests/test_deploy.py` (8) | registro OAuth fechado/aprovação/aberto, aprovar e recusar no portal, limite de aguardando, limpeza do banco, `diagnostico`, modelo offline sem cache, migração de banco da v0.3 |
+| `tests/test_deploy.py` (9) | registro OAuth fechado/aprovação/aberto, re-registro do OpenBot reaproveita o cliente, aprovar e recusar no portal, limite de aguardando, limpeza do banco, `diagnostico`, modelo offline sem cache, migração de banco da v0.3 |
 | `tests/test_portal.py` (17) | scrypt, cabeçalhos, login, logout, só JSON, mapa com estrutura declarada, busca, skill, bloqueio por tentativas, admin x membro, último admin, clientes OAuth, consentimento, revogação |
 
 Regras ao mexer no código:
@@ -65,3 +65,6 @@ Saúde pela porta 8000, pelo Caddy e pelo Windows; ingestão e busca ok; registr
 300 chamadas: 0 erros, p50 166 ms, p95 348 ms, máx. 527 ms, RAM ~738 MiB. Falta: login no portal
 pelo navegador com a raiz do Caddy importada e conexão real do OpenBot pelo fluxo de aprovação.
 
+Achado na validação com o OpenBot real (13/dez): ele registra um cliente novo a cada Sign in, então a
+aprovação nunca valia para a tentativa seguinte. Corrigido reaproveitando o cliente equivalente (`3ee8c91` → próximo commit).
+Também: um monitor chama `GET /health` a cada 30 s; virou apelido de `/saude`.

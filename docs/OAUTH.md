@@ -48,7 +48,10 @@ Aprovar: no portal, **Conta ▾ > Usuários e acessos > Aplicativos autorizados*
 **Aprovar** (confira as URIs de retorno) ou **Recusar** (apaga o pedido). Pela CLI:
 `foton cliente listar` e `foton cliente aprovar <client_id>`. No máximo 20 aplicativos
 ficam aguardando ao mesmo tempo; os não aprovados em 7 dias somem na limpeza automática.
-Depois de aprovar, a pessoa só precisa clicar em conectar de novo no aplicativo.
+Depois de aprovar, a pessoa só precisa clicar em conectar de novo no aplicativo. Aplicativos
+que se registram de novo a cada login (o OpenBot faz isso) recebem o mesmo `client_id` enquanto
+o nome e as URIs de retorno forem os mesmos (`localhost` e `127.0.0.1` contam como iguais), então
+a aprovação continua valendo. Mudou a porta de retorno, vira um aplicativo novo para aprovar.
 
 Aplicativos com `client_id` fixo o admin cadastra direto, com a URI de retorno **exata**:
 
