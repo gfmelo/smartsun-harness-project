@@ -55,3 +55,13 @@ derrubando o bot na WSL, backup na WSL.
 - Não há teste de interface (JavaScript do portal) nem de acessibilidade.
 - Não há CI no GitHub: os testes rodam só localmente.
 - Não há conjunto de perguntas para medir a qualidade da busca com o modelo real.
+
+## Validação da v0.4.0 na WSL (13/dez/2026, commit `0f06d01`)
+
+Mesmo compose e imagem da VPS, Caddy em `https://localhost`, `foton diagnostico` sem alertas.
+Saúde pela porta 8000, pelo Caddy e pelo Windows; ingestão e busca ok; registro com aprovação
+(aguardando → `unauthorized_client`, aprovado → consentimento, desativado → 400); backup sem `.env`
+(108 KB) e restauração ok; cron instalado; `foton limpar` ok. Carga com modelo real, 15 bots,
+300 chamadas: 0 erros, p50 166 ms, p95 348 ms, máx. 527 ms, RAM ~738 MiB. Falta: login no portal
+pelo navegador com a raiz do Caddy importada e conexão real do OpenBot pelo fluxo de aprovação.
+

@@ -119,6 +119,10 @@ Pasta das rotinas: `conhecimento/administrativo/<financeiro|fiscal>/<atribuiçã
 4. Conecte de novo no OpenBot, entre com a sua conta e clique em **Autorizar acesso**.
 5. Peça ao bot a ferramenta `identidade`: deve mostrar o seu e-mail e os escopos.
 
+O OpenBot registra um cliente novo se a porta da URI de retorno mudar. Um OpenBot que se
+registrou na v0.3 (registro aberto) continua ativo depois da atualização; para ensaiar o
+fluxo da VPS, desative-o no portal e conecte de novo.
+
 Claude Code (client_id fixo):
 
 ```bash
@@ -133,7 +137,7 @@ claude mcp add-json --scope user foton '{"type":"http","url":"https://localhost/
 
 Igual ao [passo 9 do DEPLOY.md](DEPLOY.md#9-medição-de-carga-com-o-modelo-real): 15
 tokens temporários em `FOTON_TOKENS`, `scripts/teste_carga.py`, depois apagar os tokens e
-rejeitar os aprendizados `[carga]`.
+rejeitar os aprendizados `[carga]`. O teste vai direto na porta 8000 (sem o Caddy), igual na VPS.
 
 ## 8. Backup e restauração
 
@@ -149,7 +153,7 @@ tar -tzf ~/backups-foton/foton-*.tar.gz | grep -c .env   # 0: o .env não vai no
 - [ ] `foton diagnostico` sem `ATENÇÃO`; só `url_publica` e `hosts_permitidos` diferem da VPS
 - [ ] `/saude` responde em `http://127.0.0.1:8000` e em `https://localhost`
 - [ ] login no portal por `https://localhost`; senha errada é recusada
-- [ ] mapa mostra Administrativo > Financeiro e Fiscal; Comercial e Diretoria "em breve"
+- [ ] mapa do portal mostra Administrativo > Financeiro e Fiscal (vêm do `estrutura.yaml`; `foton estrutura` só lista o que tem documento); Comercial e Diretoria "em breve"
 - [ ] busca no portal acha a rotina ingerida
 - [ ] OpenBot: registro fica aguardando, admin aprova, conexão funciona, `identidade` ok
 - [ ] bot grava aprendizado só na sua atribuição; em outra, recebe erro
