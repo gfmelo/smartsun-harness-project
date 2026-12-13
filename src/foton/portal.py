@@ -443,8 +443,13 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         if not p:
             return _erro("pedido de autorização inexistente ou vencido; volte ao aplicativo e tente de novo", 404)
         cofres = await run_in_threadpool(_cofres_visiveis, usuario)
+        rot = _rotulos()
+        acesso = usuario.get("acesso")
+        if acesso is not None:
+            acesso = [{**a, "nome": " › ".join(nome_exibicao(a.get(k), rot, k) for k in ("cofre", "setor", "atribuicao") if a.get(k))}
+                      for a in acesso]
         return _json({**_pedido_publico(p), "usuario": {"nome": usuario["nome"], "email": usuario["email"]},
-                      "acesso": usuario.get("acesso"), "cofres": [c for c in cofres if c["ativo"]]})
+                      "acesso": acesso, "cofres": [c for c in cofres if c["ativo"]]})
 
     async def oauth_decidir(req: Request, usuario: dict):
         d = await _corpo(req)
@@ -453,7 +458,10 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         pid = str(d.get("pedido") or "")
         if not pid or not await run_in_threadpool(base.oauth_pedido, pid):
             return _erro("pedido de autorização inexistente ou vencido", 404)
-        destino = await run_in_threadpool(base.oauth_decidir, pid, usuario["email"], bool(d.get("aprovar")))
+        try:
+            destino = await run_in_threadpool(base.oauth_decidir, pid, usuario["email"], d.get("aprovar") is True)
+        except ValueError:
+            destino = None
         if not destino:
             return _erro("pedido de autorização inexistente ou vencido", 404)
         return _json({"redirect": destino})
@@ -461,8 +469,16 @@ def criar_portal(config: Config, base: Base) -> Starlette:
     async def minhas_conexoes(req: Request, usuario: dict):
         return _json(await run_in_threadpool(base.conexoes, usuario["email"]))
 
+    def _id_conexao(req: Request) -> int | None:
+        try:
+            return int(req.path_params["id"])
+        except ValueError:
+            return None
+
     async def revogar_minha_conexao(req: Request, usuario: dict):
-        cid = req.path_params["id"]
+        cid = _id_conexao(req)
+        if cid is None:
+            return _erro("conexão não encontrada", 404)
         ok = await run_in_threadpool(lambda: base.revogar_conexao(cid, usuario["email"], ator=usuario["email"]))
         return _json({"ok": True}) if ok else _erro("conexão não encontrada", 404)
 
@@ -557,14 +573,14 @@ def criar_portal(config: Config, base: Base) -> Starlette:
             senha = str(d["senha"])
             if len(senha) < 10:
                 return _erro("a senha precisa de pelo menos 10 caracteres", 400)
-            h = await run_in_threadpool(hash_senha, senha)
-            # salvar_usuario troca a senha e encerra as sessões abertas da pessoa
-            await run_in_threadpool(lambda: base.salvar_usuario(
-                email, mud.get("nome", alvo["nome"]), h, acesso=mud.get("acesso", alvo["acesso"]),
-                papel=mud.get("papel", alvo["papel"])))
+            # trocar a senha encerra as sessões abertas da pessoa
+            mud["senha_hash"] = await run_in_threadpool(hash_senha, senha)
         if mud:
-            await run_in_threadpool(lambda: base.atualizar_usuario(email, **mud))
-        detalhes = {k: v for k, v in mud.items()} | ({"senha": "trocada"} if "senha" in d else {})
+            try:
+                await run_in_threadpool(lambda: base.atualizar_usuario(email, **mud))
+            except ValueError as e:
+                return _erro(str(e), 409)
+        detalhes = {k: v for k, v in mud.items() if k != "senha_hash"} | ({"senha": "trocada"} if "senha" in d else {})
         await run_in_threadpool(base.auditar, usuario["email"], "usuario.editar", email, detalhes)
         return _json(_publico(base.usuario(email)))
 
@@ -572,7 +588,9 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         return _json(await run_in_threadpool(base.conexoes))
 
     async def admin_revogar_conexao(req: Request, usuario: dict):
-        cid = req.path_params["id"]
+        cid = _id_conexao(req)
+        if cid is None:
+            return _erro("conexão não encontrada", 404)
         ok = await run_in_threadpool(lambda: base.revogar_conexao(cid, ator=usuario["email"]))
         return _json({"ok": True}) if ok else _erro("conexão não encontrada", 404)
 

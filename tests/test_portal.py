@@ -36,6 +36,7 @@ def ambiente(tmp_path: Path):
     ]:
         base.salvar_documento(caminho=f"{cofre}/{titulo}.md", titulo=titulo, conteudo=texto,
                               trechos=dividir(texto, 1200, 200), cofre=cofre, setor=setor, atribuicao=atr)
+    base.salvar_usuario("adm@exemplo.com", "Adm", hash_senha("senha-admin-123"), papel="admin")
     base.salvar_usuario("ana@exemplo.com", "Ana", hash_senha("senha-forte-123"), ["administrativo"])
     (tmp_path / "estrutura.yaml").write_text(ESTRUTURA, encoding="utf-8")
     config = Config(modelo_embeddings="hash", tokens=ler_tokens("grok:tok-bot:administrativo"),
@@ -46,6 +47,10 @@ def ambiente(tmp_path: Path):
 
 def _entrar(cliente, senha="senha-forte-123"):
     return cliente.post("/api/v1/sessao", json={"email": "ANA@exemplo.com", "senha": senha})
+
+
+def _entrar_admin(cliente):
+    return cliente.post("/api/v1/sessao", json={"email": "adm@exemplo.com", "senha": "senha-admin-123"})
 
 
 def test_senha_scrypt():
@@ -152,10 +157,11 @@ def _novo_usuario(cliente, email, papel="membro", acesso=None):
         "acesso": acesso if acesso is not None else [{"cofre": "administrativo", "setor": "financeiro"}]})
 
 
-def test_primeiro_usuario_e_admin_e_gerencia(ambiente):
+def test_admin_gerencia_usuarios(ambiente):
     cliente, base = ambiente
-    _entrar(cliente)
-    assert cliente.get("/api/v1/eu").json()["papel"] == "admin"
+    _entrar_admin(cliente)
+    eu = cliente.get("/api/v1/eu").json()
+    assert eu["papel"] == "admin" and eu["acesso"] is None
     r = _novo_usuario(cliente, "bia@exemplo.com")
     assert r.status_code == 201 and r.json()["papel"] == "membro"
     assert r.json()["acesso"] == [{"cofre": "administrativo", "setor": "financeiro"}]
@@ -163,18 +169,23 @@ def test_primeiro_usuario_e_admin_e_gerencia(ambiente):
     assert cliente.post("/api/v1/admin/usuarios", json={"email": "x@y.com", "nome": "X", "senha": "curta"}).status_code == 400
     assert cliente.post("/api/v1/admin/usuarios", json={
         "email": "x@y.com", "nome": "X", "senha": "senha-longa-1", "acesso": [{"setor": "fiscal"}]}).status_code == 400
+    r = cliente.patch("/api/v1/admin/usuarios/bia@exemplo.com", json={
+        "acesso": [{"cofre": "administrativo", "setor": "fiscal", "atribuicao": "entrada-de-notas"}], "senha": "nova-senha-456"})
+    assert r.status_code == 200 and r.json()["acesso"][0]["atribuicao"] == "entrada-de-notas"
     lista = {u["email"]: u for u in cliente.get("/api/v1/admin/usuarios").json()}
-    assert set(lista) == {"ana@exemplo.com", "bia@exemplo.com"} and "senha" not in lista["bia@exemplo.com"]
-    acoes = [a["acao"] for a in cliente.get("/api/v1/admin/auditoria").json()]
-    assert "usuario.criar" in acoes
+    assert set(lista) == {"adm@exemplo.com", "ana@exemplo.com", "bia@exemplo.com"}
+    assert "senha" not in lista["bia@exemplo.com"]
+    acoes = [(a["acao"], a.get("detalhes")) for a in cliente.get("/api/v1/admin/auditoria").json()]
+    assert any(a == "usuario.criar" for a, _ in acoes) and any(a == "usuario.editar" for a, _ in acoes)
+    assert "nova-senha-456" not in str(acoes)
+    cliente.delete("/api/v1/sessao")
+    assert cliente.post("/api/v1/sessao", json={"email": "bia@exemplo.com", "senha": "nova-senha-456"}).status_code == 200
 
 
 def test_membro_nao_acessa_admin(ambiente):
     cliente, _ = ambiente
     _entrar(cliente)
-    _novo_usuario(cliente, "bia@exemplo.com")
-    cliente.delete("/api/v1/sessao")
-    assert cliente.post("/api/v1/sessao", json={"email": "bia@exemplo.com", "senha": "outra-senha-123"}).status_code == 200
+    assert cliente.get("/api/v1/eu").json()["papel"] == "membro"
     for rota in ("/api/v1/admin/usuarios", "/api/v1/admin/conexoes", "/api/v1/admin/clientes", "/api/v1/admin/auditoria", "/api/v1/admin/estrutura"):
         assert cliente.get(rota).status_code == 403
     assert _novo_usuario(cliente, "c@exemplo.com").status_code == 403
@@ -182,10 +193,11 @@ def test_membro_nao_acessa_admin(ambiente):
 
 def test_nao_remove_ultimo_admin(ambiente):
     cliente, _ = ambiente
-    _entrar(cliente)
-    r = cliente.patch("/api/v1/admin/usuarios/ana@exemplo.com", json={"papel": "membro"})
-    assert r.status_code == 409
-    assert cliente.patch("/api/v1/admin/usuarios/ana@exemplo.com", json={"ativo": False}).status_code == 409
+    _entrar_admin(cliente)
+    assert cliente.patch("/api/v1/admin/usuarios/adm@exemplo.com", json={"papel": "membro"}).status_code == 409
+    assert cliente.patch("/api/v1/admin/usuarios/adm@exemplo.com", json={"ativo": False}).status_code == 409
+    assert cliente.patch("/api/v1/admin/usuarios/ana@exemplo.com", json={"papel": "admin"}).status_code == 200
+    assert cliente.patch("/api/v1/admin/usuarios/adm@exemplo.com", json={"papel": "membro"}).status_code == 200
 
 
 REDIRECT = "http://localhost:3999/retorno"
@@ -213,7 +225,7 @@ def _pedir_autorizacao(cliente, desafio, client_id="claude-teste"):
 
 def test_admin_cadastra_cliente_oauth(ambiente):
     cliente, _ = ambiente
-    _entrar(cliente)
+    _entrar_admin(cliente)
     ruim = {"client_id": "Com Espaco", "nome": "X", "redirect_uris": [REDIRECT]}
     assert cliente.post("/api/v1/admin/clientes", json=ruim).status_code == 400
     http = {"client_id": "app-x", "nome": "X", "redirect_uris": ["http://exemplo.com/cb"]}
@@ -236,15 +248,15 @@ def test_pagina_de_consentimento(ambiente):
     assert cliente.get("/api/v1/oauth/pedido?pedido=abc").status_code == 401
     _entrar(cliente)
     assert cliente.get("/api/v1/oauth/pedido?pedido=nao-existe").status_code == 404
-    assert cliente.post("/api/v1/oauth/decidir", data="pedido=x&aprovar=1",
+    assert cliente.post("/api/v1/oauth/decidir", content="pedido=x&aprovar=1",
                         headers={"content-type": "application/x-www-form-urlencoded"}).status_code == 415
 
 
 def test_fluxo_oauth_conexao_e_revogacao(ambiente):
     from urllib.parse import parse_qs, urlparse
-    cliente, _ = ambiente
+    cliente, base = ambiente
     _entrar(cliente)
-    cliente.post("/api/v1/admin/clientes", json={"client_id": "claude-teste", "nome": "Claude de teste", "redirect_uris": [REDIRECT]})
+    base.salvar_oauth_cliente("claude-teste", "Claude de teste", [REDIRECT])
     verificador, desafio = _pkce()
     pedido = _pedir_autorizacao(cliente, desafio)
     p = cliente.get("/api/v1/oauth/pedido", params={"pedido": pedido}).json()
@@ -260,16 +272,16 @@ def test_fluxo_oauth_conexao_e_revogacao(ambiente):
     assert r.status_code == 200, r.text
     conexoes = cliente.get("/api/v1/conexoes").json()
     assert len(conexoes) == 1 and conexoes[0]["client_id"] == "claude-teste" and conexoes[0]["ativo"]
-    assert cliente.get("/api/v1/admin/usuarios").json()[0]["conexoes_ativas"] == 1
+    assert base.conexoes("ana@exemplo.com")[0]["ativo"]
     assert cliente.delete("/api/v1/conexoes/" + str(conexoes[0]["id"])).status_code == 200
     assert not cliente.get("/api/v1/conexoes").json()[0]["ativo"]
 
 
 def test_negar_devolve_access_denied(ambiente):
     from urllib.parse import parse_qs, urlparse
-    cliente, _ = ambiente
+    cliente, base = ambiente
     _entrar(cliente)
-    cliente.post("/api/v1/admin/clientes", json={"client_id": "claude-teste", "nome": "Claude", "redirect_uris": [REDIRECT]})
+    base.salvar_oauth_cliente("claude-teste", "Claude", [REDIRECT])
     pedido = _pedir_autorizacao(cliente, _pkce()[1])
     destino = cliente.post("/api/v1/oauth/decidir", json={"pedido": pedido, "aprovar": False}).json()["redirect"]
     assert parse_qs(urlparse(destino).query)["error"] == ["access_denied"]
@@ -277,9 +289,9 @@ def test_negar_devolve_access_denied(ambiente):
 
 
 def test_membro_so_revoga_as_proprias_conexoes(ambiente):
-    cliente, _ = ambiente
-    _entrar(cliente)
-    cliente.post("/api/v1/admin/clientes", json={"client_id": "claude-teste", "nome": "Claude", "redirect_uris": [REDIRECT]})
+    cliente, base = ambiente
+    _entrar_admin(cliente)
+    base.salvar_oauth_cliente("claude-teste", "Claude", [REDIRECT])
     pedido = _pedir_autorizacao(cliente, _pkce()[1])
     cliente.post("/api/v1/oauth/decidir", json={"pedido": pedido, "aprovar": True})
     conexoes = cliente.get("/api/v1/admin/conexoes").json()

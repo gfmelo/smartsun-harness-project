@@ -28,8 +28,14 @@ async function carregar() {
   const esc_ = Array.isArray(p.escopos) ? p.escopos : String(p.escopos || '').split(/\s+/).filter(Boolean);
   $('#perm').innerHTML = esc_.map(s => { const [t, d] = ESCOPOS[s] || [s, '']; return `<li><b>${esc(t)}</b>${d ? `<span>${esc(d)}</span>` : ''}</li>`; }).join('');
   const cofres = p.cofres || [];
-  $('#acesso').innerHTML = p.acesso == null ? '<span class="tag am">Todos os cofres</span>'
-    : (p.acesso.length ? p.acesso.map(a => `<span class="tag">${esc([nomeCofre(cofres, a.cofre), a.setor, a.atribuicao].filter(Boolean).join(' › '))}</span>`).join('') : '<span class="muted">Nenhum cofre liberado para você</span>');
+  const nome = a => a.nome || [nomeCofre(cofres, a.cofre), a.setor, a.atribuicao].filter(Boolean).join(' › ');
+  let le, grava;
+  if (p.acesso == null) { le = 'todos os cofres'; grava = 'qualquer atribuição'; }
+  else {
+    le = [...new Set(p.acesso.map(a => nomeCofre(cofres, a.cofre)))].join(', ') || 'nenhum cofre';
+    grava = p.acesso.filter(a => a.atribuicao).map(nome).join(', ') || 'nenhuma atribuição (só leitura)';
+  }
+  $('#acesso').innerHTML = `<p><b>lê:</b> ${esc(le)}; <b>grava em:</b> ${esc(grava)}</p>`;
   try { $('#dest').textContent = new URL(p.redirect_uri).origin; } catch (e) { $('#dest').textContent = p.redirect_uri || ''; }
   tela('pedido'); $('#permitir').focus();
 }

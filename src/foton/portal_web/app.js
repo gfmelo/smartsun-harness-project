@@ -549,9 +549,10 @@ async function carregarAdmin() {
     });
   } catch (e) { $('#ulista').innerHTML = `<tr><td colspan="6" class="erro">${esc(e.message)}</td></tr>`; }
 }
+const ACOES = {'usuario.criar': 'Criou usuário', 'usuario.editar': 'Alterou usuário', 'cliente.salvar': 'Salvou aplicativo', 'cliente.desativar': 'Desativou aplicativo', 'conexao.revogar': 'Revogou conexão', 'oauth.autorizar': 'Autorizou agente', 'oauth.negar': 'Negou agente'};
 $('#audet').addEventListener('toggle', async e => {
   if (!e.target.open) return;
-  try { const r = await api('/admin/auditoria'); $('#aulista').innerHTML = r.map(a => `<tr><td>${quando(a.quando || a.criado_em || a.em)}</td><td>${esc(a.ator)}</td><td>${esc(a.acao)}</td><td>${esc(a.alvo || '')}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nada registrado.</td></tr>'; }
+  try { const r = await api('/admin/auditoria'); $('#aulista').innerHTML = r.map(a => `<tr><td>${quando(a.quando || a.criado_em || a.em)}</td><td>${esc(a.ator)}</td><td>${esc(ACOES[a.acao] || a.acao)}</td><td>${esc(a.alvo || '')}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nada registrado.</td></tr>'; }
   catch (err) { $('#aulista').innerHTML = `<tr><td colspan="4" class="erro">${esc(err.message)}</td></tr>`; }
 });
 
@@ -582,13 +583,13 @@ function formUsuario(u) {
     <div class="fld" style="max-width:none"><span style="font-size:13px;font-weight:600">Acesso</span>
      <label class="row" style="font-size:14px;gap:8px"><input type="checkbox" id="futodos" ${todos ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--am)">Todos os cofres, inclusive os que forem criados depois</label>
      <div class="acesso" id="fua">${arvoreAcesso(u?.acesso)}</div>
-     <span class="note">Ler: a pessoa e os agentes dela leem o que estiver marcado. Gravar aprendizados: só nas atribuições cobertas pelo acesso.</span></div>
+     <span class="note">Ler: a pessoa e os agentes dela leem os cofres marcados. Gravar aprendizados: só nas atribuições marcadas. Administradores acessam todos os cofres.</span></div>
     <p class="erro" id="fuerr" role="alert"></p>
     <div class="row"><button class="btn pri" type="submit">${novo ? 'Criar usuário' : 'Salvar'}</button><button class="btn" type="button" id="fucancel">Cancelar</button></div>
   </form>`);
   const box = $('#fua'), todosCb = $('#futodos');
-  const sinc = () => { box.style.opacity = todosCb.checked ? .4 : 1; box.querySelectorAll('input').forEach(i => i.disabled = todosCb.checked); if (!todosCb.checked) ajustarArvore(box); };
-  box.addEventListener('change', () => ajustarArvore(box)); todosCb.onchange = sinc; sinc();
+  const sinc = () => { const adm = $('#fup').value === 'admin'; if (adm) todosCb.checked = true; todosCb.disabled = adm; box.style.opacity = todosCb.checked ? .4 : 1; box.querySelectorAll('input').forEach(i => i.disabled = todosCb.checked); if (!todosCb.checked) ajustarArvore(box); };
+  box.addEventListener('change', () => ajustarArvore(box)); todosCb.onchange = sinc; $('#fup').onchange = sinc; sinc();
   $('#fucancel').onclick = () => dlg.close();
   $('#fu').onsubmit = async e => {
     e.preventDefault(); $('#fuerr').textContent = '';
