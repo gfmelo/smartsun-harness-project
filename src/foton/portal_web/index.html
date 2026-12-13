@@ -22,6 +22,7 @@
  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
  <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+ <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z M14 3v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
 </svg>
@@ -68,7 +69,7 @@
 <section class="view" id="v-cofres">
  <div class="shell">
   <div class="l">
-   <div class="row" style="justify-content:space-between"><div class="brand"><svg width="44" height="44"><use href="#logo"/></svg><div><b>Fóton</b><small>SMARTSUN ENERGIA</small></div></div><button class="btn sm sair">Sair</button></div>
+   <div class="row" style="justify-content:space-between"><div class="brand"><svg width="44" height="44"><use href="#logo"/></svg><div><b>Fóton</b><small>SMARTSUN ENERGIA</small></div></div><div class="row"><a class="btn sm so-admin" href="#usuarios">Usuários e acessos</a><a class="btn sm" href="#conexoes">Minhas conexões</a><button class="btn sm sair">Sair</button></div></div>
    <span class="kick">Seu espaço de conhecimento</span>
    <h1>Qual cofre você quer explorar?</h1>
    <p class="lead">Cada cofre tem sua própria biblioteca, seu grafo e suas skills.</p>
@@ -99,7 +100,7 @@
   <header class="bar">
    <div class="t"><h1 id="ttl">Administrativo</h1><p id="sttl"></p></div>
    <select class="btn" id="selcofre" aria-label="Cofre"></select>
-      <div class="menu"><button class="btn" id="cfg" aria-label="Configurações" aria-haspopup="true" aria-expanded="false"><svg class="ico"><use href="#i-gear"/></svg></button>
+      <div class="menu"><button class="btn" id="cfg" aria-haspopup="true" aria-expanded="false"><svg class="ico"><use href="#i-user"/></svg>Conta ▾</button>
     <div class="menu-lista card" id="cfgmenu" hidden><a href="#conexoes">Minhas conexões</a><a href="#usuarios" class="so-admin">Usuários e acessos</a></div></div>
    <button class="btn" id="sobre">Conheça o projeto <svg class="ico"><use href="#i-out"/></svg></button>
    <button class="btn sair">Sair</button>
