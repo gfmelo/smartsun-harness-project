@@ -93,7 +93,7 @@ async function route() {
   $('#sttl').textContent = TT[h][1];
   titulo(h);
   if (!mapa) await carregarMapa();
-  if (h === 'mapa') requestAnimationFrame(() => { size(); if (!fitted) { fit(); fitted = 1; } draw(); });
+  if (h === 'mapa') requestAnimationFrame(() => { size(); if (!fitted) { fit(); fitted = 1; } acordar(); });
   window.scrollTo(0, 0);
 }
 function titulo(h = (location.hash.slice(1) || 'mapa')) { $('#ttl').textContent = TT[h]?.[0] || (mapa ? mapa.nome : ''); }
@@ -124,31 +124,77 @@ async function carregarMapa() {
   $$('.cofrenome').forEach(e => e.textContent = mapa.nome);
   $('#vazio').classList.toggle('on', N.length === 1);
   $('#legend').innerHTML = N.filter(n => n.t === 'setor').map(s => `<li><i style="background:${s.cor}"></i>${esc(s.nome)}</li>`).join('');
-  layout(); sel = null; fitted = 0; $('#info').classList.remove('on');
+  sel = null; hov = null; fitted = 0; $('#info').classList.remove('on', 'doc'); cacheDoc.clear(); layout();
   tree($('#q').value); titulo(); skills();
   if ($('#p-mapa').classList.contains('on')) { size(); fit(); fitted = 1; }
 }
 
-// Fatias radiais: cada atribuição recebe um ângulo proporcional às suas folhas.
+// Posição inicial em fatias radiais (a física parte daqui e se acomoda).
 function layout() {
-  root.x = 0; root.y = 0;
   const ch = p => E.filter(e => e[0] === p).map(e => e[1]);
-  const tops = ch(root);
-  const groups = [];
+  N.forEach(n => { n.vx = 0; n.vy = 0; n.fx = null; n.fy = null; n.deg = 0; n.viz = new Set(); });
+  E.forEach(([a, b]) => { a.deg++; b.deg++; a.viz.add(b); b.viz.add(a); });
+  N.forEach(n => { n.r = {cofre: 16, setor: 9, atr: 5.5, doc: 3.2, apr: 2.6}[n.t] + Math.sqrt(n.deg) * (n.t === 'cofre' ? 1.2 : .9); });
+  root.x = 0; root.y = 0;
+  const tops = ch(root), groups = [];
   tops.forEach(s => { const atrs = ch(s); if (!atrs.length) groups.push({s, a: null, leaves: [], w: 2}); atrs.forEach(a => groups.push({s, a, leaves: ch(a), w: Math.max(3, ch(a).length) + 1.2})); });
   const tot = groups.reduce((t, g) => t + g.w, 0) + tops.length * 1.5 || 1;
   let ang = -Math.PI / 2;
+  const jit = () => (Math.random() - .5) * 6;
   tops.forEach(s => {
     ang += .75 * 2 * Math.PI / tot; const a0 = ang;
     groups.filter(g => g.s === s).forEach(g => {
       const span = g.w * 2 * Math.PI / tot, mid = ang + span / 2;
-      if (g.a) { g.a.x = Math.cos(mid) * 360; g.a.y = Math.sin(mid) * 360; }
-      g.leaves.forEach((l, m) => { const la = ang + span * (m + .5) / g.leaves.length, lr = 470 + (m % 2) * 36; l.x = Math.cos(la) * lr; l.y = Math.sin(la) * lr; });
+      if (g.a) { g.a.x = Math.cos(mid) * 230 + jit(); g.a.y = Math.sin(mid) * 230 + jit(); }
+      g.leaves.forEach((l, m) => { const la = ang + span * (m + .5) / g.leaves.length; l.x = Math.cos(la) * 300 + jit(); l.y = Math.sin(la) * 300 + jit(); });
       ang += span;
     });
-    const mid = (a0 + ang) / 2; s.x = Math.cos(mid) * 200; s.y = Math.sin(mid) * 200;
+    const mid = (a0 + ang) / 2; s.x = Math.cos(mid) * 120; s.y = Math.sin(mid) * 120;
     ang += .75 * 2 * Math.PI / tot;
   });
+  alpha = 1;
+  for (let i = 0; i < 120; i++) tick();  // acomoda antes do primeiro quadro
+  alpha = .35;
+  acordar();
+}
+
+/* ---------------- física (molas + repulsão, como o grafo do Obsidian) ---------------- */
+const SIM = {repulsao: 260, alcance: 420, gravidade: .018, atrito: .42, decaimento: .0228, minimo: .003,
+  dist: {setor: 120, atr: 78, doc: 42, apr: 34}, mola: .55};
+let alpha = 0, alvoAlpha = 0, rodando = false;
+const semMovimento = matchMedia('(prefers-reduced-motion: reduce)');
+function tick() {
+  const n = N.length, a = alpha;
+  // repulsão entre todos os pares (até algumas centenas de nós é rápido)
+  for (let i = 0; i < n; i++) { const p = N[i];
+    for (let j = i + 1; j < n; j++) { const q = N[j];
+      let dx = q.x - p.x, dy = q.y - p.y, l2 = dx * dx + dy * dy;
+      if (l2 > SIM.alcance * SIM.alcance) continue;
+      if (l2 < 1) { dx = Math.random() - .5; dy = Math.random() - .5; l2 = 1; }
+      const w = SIM.repulsao * a / l2, wp = w * (q.r / 4), wq = w * (p.r / 4);
+      p.vx -= dx * wp; p.vy -= dy * wp; q.vx += dx * wq; q.vy += dy * wq; } }
+  // molas nas ligações
+  E.forEach(([s, t]) => {
+    const dx = t.x + t.vx - s.x - s.vx || .01, dy = t.y + t.vy - s.y - s.vy || .01, l = Math.hypot(dx, dy);
+    const k = (l - SIM.dist[t.t]) / l * a * SIM.mola / Math.min(s.deg, t.deg), b = s.deg / (s.deg + t.deg);
+    t.vx -= dx * k * b; t.vy -= dy * k * b; s.vx += dx * k * (1 - b); s.vy += dy * k * (1 - b); });
+  // gravidade fraca para o centro e integração
+  N.forEach(p => { p.vx -= p.x * SIM.gravidade * a; p.vy -= p.y * SIM.gravidade * a;
+    if (p.fx != null) { p.x = p.fx; p.y = p.fy; p.vx = p.vy = 0; return; }
+    p.vx *= 1 - SIM.atrito; p.vy *= 1 - SIM.atrito; p.x += p.vx; p.y += p.vy; });
+  alpha += (alvoAlpha - alpha) * SIM.decaimento;
+}
+function acordar(alvo) {
+  if (alvo != null) alvoAlpha = alvo;
+  if (alpha < .1 && alvo) alpha = .1 + alvo;
+  if (rodando) return; rodando = true; requestAnimationFrame(quadro);
+}
+function quadro() {
+  if (semMovimento.matches) { while (alpha > SIM.minimo && !arrasto) tick(); }
+  else if (alpha > SIM.minimo || arrasto) tick();
+  animarCamera(); draw();
+  const anima = (alpha > SIM.minimo || arrasto || camAlvo || Math.abs(fade - fadeAlvo) > .01) && cv.offsetParent;
+  if (anima) requestAnimationFrame(quadro); else rodando = false;
 }
 
 /* ---------------- biblioteca ---------------- */
@@ -160,61 +206,172 @@ function tree(f) {
   const ch = p => E.filter(e => e[0] === p).map(e => e[1]);
   const sub = (p, lv) => { const out = ch(p).map(k => { const inner = sub(k, lv + 1); return (m(k) || inner) ? li(k, 'lv' + lv, inner) : ''; }).join(''); return out ? `<ul>${out}</ul>` : ''; };
   $('#tree').innerHTML = root ? `<ul>${li(root, 'lv0', sub(root, 1))}</ul>` : '';
-  $$('#tree button').forEach(b => b.onclick = () => { const n = N[+b.dataset.n]; if (location.hash !== '#mapa') location.hash = 'mapa'; select(n, true); });
+  $$('#tree button').forEach(b => b.onclick = () => { const n = N[+b.dataset.n]; if (location.hash !== '#mapa') location.hash = 'mapa'; setTimeout(() => select(n, true), 60); });
   hl = f ? new Set(N.filter(m).map(n => n.i)) : null; draw();
 }
 $('#q').oninput = e => tree(e.target.value);
 addEventListener('keydown', e => { if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && $('#v-app').classList.contains('on')) { e.preventDefault(); $('#q').focus(); } });
 
-/* ---------------- mapa: desenho ---------------- */
+/* ---------------- mapa: câmera e desenho ---------------- */
 const cv = $('#cv'), cx = cv.getContext('2d');
-let W = 0, H = 0, dpr = 1, cam = {x: 0, y: 0, k: 1}, sel = null, hov = null, fitted = 0;
+let W = 0, H = 0, dpr = 1, cam = {x: 0, y: 0, k: 1}, camAlvo = null, sel = null, hov = null, fitted = 0, fade = 0, fadeAlvo = 0, foco = null;
 function size() { const r = cv.getBoundingClientRect(); dpr = devicePixelRatio || 1; W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr; }
 const ro = new ResizeObserver(() => { if (cv.offsetParent) { size(); draw(); } }); ro.observe(cv);
-function fit() { if (!N.length || !W) return; let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; N.forEach(n => { a = Math.min(a, n.x); b = Math.min(b, n.y); c = Math.max(c, n.x); d = Math.max(d, n.y); }); const k = Math.min(W / (c - a + 160), H / (d - b + 200)); cam.k = Math.max(.2, Math.min(1.6, k)); cam.x = -(a + c) / 2; cam.y = -(b + d) / 2 + 20 / cam.k; draw(); }
+function limites() { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; N.forEach(n => { a = Math.min(a, n.x); b = Math.min(b, n.y); c = Math.max(c, n.x); d = Math.max(d, n.y); }); return [a, b, c, d]; }
+function fit(animado) {
+  if (!N.length || !W) return;
+  const [a, b, c, d] = limites(), k = Math.max(.25, Math.min(1.8, Math.min(W / (c - a + 140), H / (d - b + 170))));
+  const alvo = {x: -(a + c) / 2, y: -(b + d) / 2 + 14 / k, k};
+  if (animado) moverCamera(alvo); else { Object.assign(cam, alvo); draw(); }
+}
+function moverCamera(alvo) { if (semMovimento.matches) { Object.assign(cam, alvo); draw(); return; } camAlvo = alvo; acordar(); }
+function animarCamera() {
+  if (!camAlvo) return;
+  const t = .16; cam.x += (camAlvo.x - cam.x) * t; cam.y += (camAlvo.y - cam.y) * t; cam.k += (camAlvo.k - cam.k) * t;
+  if (Math.abs(camAlvo.k - cam.k) < .002 && Math.hypot(camAlvo.x - cam.x, camAlvo.y - cam.y) < .5) { Object.assign(cam, camAlvo); camAlvo = null; }
+}
 const toS = (x, y) => [(x + cam.x) * cam.k + W / 2, (y + cam.y) * cam.k + H / 2];
 const toW = (x, y) => [(x - W / 2) / cam.k - cam.x, (y - H / 2) / cam.k - cam.y];
-function rel(n) { const s = new Set([n.i]); E.forEach(([a, b]) => { if (a === n) s.add(b.i); if (b === n) s.add(a.i); }); if (n.t === 'setor') E.forEach(([a, b]) => { if (a.set === n) s.add(b.i); }); if (n.par) s.add(n.par.i); return s; }
+const raio = n => n.r * Math.min(2.2, Math.max(.7, Math.sqrt(cam.k))) * (n === foco ? 1 + .35 * fade : 1);
 function draw() {
   if (!W) return; cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, W, H);
-  const R = sel ? rel(sel) : null, dim = n => (R && !R.has(n.i)) || (hl && !hl.has(n.i));
-  E.forEach(([a, b]) => { const [x1, y1] = toS(a.x, a.y), [x2, y2] = toS(b.x, b.y); const on = R && R.has(a.i) && R.has(b.i); cx.strokeStyle = on ? b.cor : (dim(a) || dim(b)) ? '#ffffff0a' : b.t === 'setor' ? '#ffffff40' : '#ffffff1f'; cx.lineWidth = on ? 1.6 : b.t === 'setor' ? 1.3 : .8; cx.beginPath(); cx.moveTo(x1, y1); cx.lineTo(x2, y2); cx.stroke(); });
-  N.forEach(n => { const [x, y] = toS(n.x, n.y); const r = Math.max(1.4, n.r * Math.sqrt(cam.k)); cx.globalAlpha = dim(n) ? .18 : 1;
-    if (n.t === 'cofre') { cx.fillStyle = '#FFB21A33'; cx.beginPath(); cx.arc(x, y, r * 1.9, 0, 7); cx.fill(); }
-    cx.fillStyle = n.cor; cx.strokeStyle = n.cor; cx.lineWidth = 1.2; cx.beginPath(); cx.arc(x, y, r, 0, 7); n.t === 'apr' ? cx.stroke() : cx.fill();
-    if (n === sel || n === hov) { cx.strokeStyle = '#F7F4EC'; cx.lineWidth = 2; cx.beginPath(); cx.arc(x, y, r + 3, 0, 7); cx.stroke(); }
-    const showL = n.t === 'cofre' || n.t === 'setor' || (n.t === 'atr' && cam.k > .45) || (n.t !== 'atr' && cam.k > 1.25) || n === hov || n === sel;
-    if (showL) { cx.font = `${n.t === 'cofre' ? '600 14px' : n.t === 'setor' ? '600 12.5px' : '500 11.5px'} Inter,sans-serif`; cx.textAlign = 'center'; cx.fillStyle = n.t === 'doc' || n.t === 'apr' ? '#C7CEDA' : '#F7F4EC'; cx.shadowColor = '#0E1117'; cx.shadowBlur = 4; cx.fillText(n.nome, x, y - r - 6); cx.shadowBlur = 0; }
-    cx.globalAlpha = 1; });
+  // foco = nó sob o mouse (ou selecionado); o resto esmaece suavemente
+  foco = hov || sel; fadeAlvo = foco ? 1 : 0; fade += (fadeAlvo - fade) * .18;
+  const viz = foco ? foco.viz : null;
+  const apagado = n => (hl && !hl.has(n.i)) ? .12 : (foco && n !== foco && !viz.has(n)) ? 1 - .82 * fade : 1;
+  E.forEach(([a, b]) => {
+    const [x1, y1] = toS(a.x, a.y), [x2, y2] = toS(b.x, b.y), ligada = foco && (a === foco || b === foco);
+    cx.globalAlpha = ligada ? 1 : Math.min(apagado(a), apagado(b)) * (b.t === 'setor' ? .55 : .3);
+    cx.strokeStyle = ligada ? b.cor : '#C7CEDA'; cx.lineWidth = ligada ? 1.8 : b.t === 'setor' ? 1.3 : .9;
+    cx.beginPath(); cx.moveTo(x1, y1); cx.lineTo(x2, y2); cx.stroke(); });
+  N.forEach(n => {
+    const [x, y] = toS(n.x, n.y), r = raio(n); cx.globalAlpha = apagado(n);
+    if (n.t === 'cofre' || n === foco) { cx.fillStyle = n.cor + '33'; cx.beginPath(); cx.arc(x, y, r * 1.9, 0, 7); cx.fill(); }
+    cx.fillStyle = n.cor; cx.strokeStyle = n.cor; cx.lineWidth = 1.4; cx.beginPath(); cx.arc(x, y, r, 0, 7); n.t === 'apr' ? cx.stroke() : cx.fill();
+    if (n === sel) { cx.strokeStyle = '#F7F4EC'; cx.lineWidth = 2; cx.beginPath(); cx.arc(x, y, r + 3.5, 0, 7); cx.stroke(); }
+  });
+  // rótulos: aparecem com o zoom (como no Obsidian) e sempre no foco e vizinhos
+  cx.textAlign = 'center'; cx.shadowColor = '#0E1117'; cx.shadowBlur = 4;
+  N.forEach(n => {
+    const limiar = {cofre: 0, setor: .25, atr: .55, doc: 1.05, apr: 1.3}[n.t];
+    let op = Math.max(0, Math.min(1, (cam.k - limiar) / .3));
+    if (foco && (n === foco || viz.has(n))) op = Math.max(op, fade);
+    op *= apagado(n); if (op < .03) return;
+    const [x, y] = toS(n.x, n.y), r = raio(n);
+    cx.globalAlpha = op; cx.font = `${n.t === 'cofre' ? '600 14px' : n.t === 'setor' ? '600 13px' : n === foco ? '600 12.5px' : '500 11.5px'} Inter,sans-serif`;
+    cx.fillStyle = n.t === 'doc' || n.t === 'apr' ? '#C7CEDA' : '#F7F4EC';
+    cx.fillText(n.nome.length > 42 && n !== foco ? n.nome.slice(0, 40) + '…' : n.nome, x, y + r + 14);
+  });
+  cx.shadowBlur = 0; cx.globalAlpha = 1;
   $('#zl').textContent = Math.round(cam.k * 100) + '%';
+  posicionarPrevia();
 }
-function pick(px, py) { let best = null, bd = 1e9; N.forEach(n => { const [x, y] = toS(n.x, n.y); const d = Math.hypot(x - px, y - py), r = Math.max(7, n.r * Math.sqrt(cam.k) + 4); if (d < r && d < bd) { bd = d; best = n; } }); return best; }
-let drag = null, moved = 0;
-cv.addEventListener('pointerdown', e => { drag = {x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y}; moved = 0; cv.setPointerCapture(e.pointerId); cv.classList.add('drag'); });
-cv.addEventListener('pointermove', e => { const r = cv.getBoundingClientRect(); if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) moved = 1; cam.x = drag.cx + dx / cam.k; cam.y = drag.cy + dy / cam.k; draw(); } else { const h = pick(e.clientX - r.left, e.clientY - r.top); if (h !== hov) { hov = h; cv.style.cursor = h ? 'pointer' : 'grab'; draw(); } } });
-cv.addEventListener('pointerup', e => { cv.classList.remove('drag'); const r = cv.getBoundingClientRect(); if (!moved) select(pick(e.clientX - r.left, e.clientY - r.top)); drag = null; });
-function zoomAt(f, px = W / 2, py = H / 2) { const [wx, wy] = toW(px, py); cam.k = Math.max(.2, Math.min(4, cam.k * f)); const [nx, ny] = toW(px, py); cam.x += nx - wx; cam.y += ny - wy; draw(); }
-cv.addEventListener('wheel', e => { e.preventDefault(); const r = cv.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * .0015), e.clientX - r.left, e.clientY - r.top); }, {passive: false});
-$('#zi').onclick = () => zoomAt(1.25); $('#zo').onclick = () => zoomAt(.8); $('#fit').onclick = () => { select(null); fit(); };
+function pick(px, py) { let best = null, bd = 1e9; N.forEach(n => { const [x, y] = toS(n.x, n.y); const d = Math.hypot(x - px, y - py), r = Math.max(8, raio(n) + 4); if (d < r && d < bd) { bd = d; best = n; } }); return best; }
+
+/* ---------------- interação: arrastar nó, mover o mapa, zoom e pinça ---------------- */
+let arrasto = null, moved = 0; const dedos = new Map();
+const local = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId); dedos.set(e.pointerId, local(e)); moved = 0; esconderPrevia();
+  if (dedos.size === 2) { arrasto = {pinca: [...dedos.values()], k: cam.k}; return; }
+  const [px, py] = local(e), n = pick(px, py);
+  if (n) { arrasto = {no: n}; n.fx = n.x; n.fy = n.y; acordar(.3); }
+  else arrasto = {x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y};
+  cv.classList.add('drag');
+});
+cv.addEventListener('pointermove', e => {
+  const [px, py] = local(e);
+  if (dedos.has(e.pointerId)) dedos.set(e.pointerId, [px, py]);
+  if (arrasto?.pinca && dedos.size === 2) {
+    const [a, b] = [...dedos.values()], [a0, b0] = arrasto.pinca;
+    const f = Math.hypot(a[0] - b[0], a[1] - b[1]) / Math.hypot(a0[0] - b0[0], a0[1] - b0[1]);
+    zoomAt(arrasto.k * f / cam.k, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); moved = 1; return;
+  }
+  if (arrasto?.no) { const [wx, wy] = toW(px, py); arrasto.no.fx = wx; arrasto.no.fy = wy; moved = 1; acordar(.3); return; }
+  if (arrasto) { const dx = e.clientX - arrasto.x, dy = e.clientY - arrasto.y; if (Math.abs(dx) + Math.abs(dy) > 3) moved = 1; camAlvo = null; cam.x = arrasto.cx + dx / cam.k; cam.y = arrasto.cy + dy / cam.k; draw(); return; }
+  const h = pick(px, py);
+  if (h !== hov) { hov = h; cv.style.cursor = h ? 'pointer' : 'grab'; agendarPrevia(h); acordar(); }
+});
+function soltar(e) {
+  dedos.delete(e.pointerId); cv.classList.remove('drag');
+  if (!arrasto) return;
+  if (arrasto.no) { const n = arrasto.no; n.fx = n.fy = null; alvoAlpha = 0; if (!moved) select(n, true); }
+  else if (!arrasto.pinca && !moved) select(null);
+  arrasto = dedos.size ? arrasto : null;
+}
+cv.addEventListener('pointerup', soltar); cv.addEventListener('pointercancel', soltar);
+cv.addEventListener('pointerleave', () => { if (!arrasto && hov) { hov = null; esconderPrevia(); acordar(); } });
+function zoomAt(f, px = W / 2, py = H / 2) { camAlvo = null; const [wx, wy] = toW(px, py); cam.k = Math.max(.15, Math.min(5, cam.k * f)); const [nx, ny] = toW(px, py); cam.x += nx - wx; cam.y += ny - wy; draw(); }
+cv.addEventListener('wheel', e => { e.preventDefault(); const [px, py] = local(e); zoomAt(Math.exp(-e.deltaY * .0015), px, py); }, {passive: false});
+$('#zi').onclick = () => moverCamera({...cam, k: Math.min(5, cam.k * 1.35)});
+$('#zo').onclick = () => moverCamera({...cam, k: Math.max(.15, cam.k / 1.35)});
+$('#fit').onclick = () => { select(null); alpha = Math.max(alpha, .25); acordar(); fit(true); };
+
+/* ---------------- prévia ao passar o mouse e painel ao clicar ---------------- */
+const cacheDoc = new Map();
+async function pegarDoc(id) { if (!cacheDoc.has(id)) cacheDoc.set(id, api('/documentos/' + id).catch(e => { cacheDoc.delete(id); throw e; })); return cacheDoc.get(id); }
+let previaNo = null, previaT = null;
+const pv = $('#pv');
+function agendarPrevia(n) {
+  clearTimeout(previaT); esconderPrevia();
+  if (!n || !n.id || n === sel) return;
+  previaT = setTimeout(async () => {
+    previaNo = n; pv.innerHTML = `<b>${esc(n.nome)}</b><p class="note">Carregando…</p>`; pv.classList.add('on'); posicionarPrevia();
+    try { const d = await pegarDoc(n.id); if (previaNo !== n) return;
+      pv.innerHTML = `<b>${esc(d.titulo)}</b><span class="note">${esc(d.setor_nome)} · ${esc(d.atribuicao_nome)} · ${esc(d.status)}</span>${md(resumo(d.conteudo, 700))}`; posicionarPrevia();
+    } catch (e) { if (previaNo === n) pv.innerHTML = `<b>${esc(n.nome)}</b><p class="erro">${esc(e.message)}</p>`; }
+  }, 380);
+}
+function esconderPrevia() { previaNo = null; pv.classList.remove('on'); }
+function posicionarPrevia() {
+  if (!previaNo || !pv.classList.contains('on')) return;
+  const [x, y] = toS(previaNo.x, previaNo.y), w = pv.offsetWidth, h = pv.offsetHeight, r = raio(previaNo);
+  let left = x + r + 14, top = y - h / 2;
+  if (left + w > W - 8) left = x - r - 14 - w;
+  pv.style.left = Math.max(8, left) + 'px'; pv.style.top = Math.max(8, Math.min(H - h - 8, top)) + 'px';
+}
+function resumo(texto, max) {
+  const corpo = texto.replace(/^---\n[\s\S]*?\n---\n?/, '').replace(/<!--[\s\S]*?-->/g, '');
+  if (corpo.length <= max) return corpo;
+  const corte = corpo.lastIndexOf('\n', max); return corpo.slice(0, corte > max / 2 ? corte : max) + '\n\n…';
+}
 
 const TL = {cofre: 'Cofre', setor: 'Setor', atr: 'Atribuição', doc: 'Rotina', apr: 'Aprendizado de bot'};
 const DESC = {cofre: 'Nó principal do cofre. Liga todos os setores.', setor: 'Setor do cofre. Equivale a uma squad no modelo.', atr: 'Responsabilidade do setor. Agrupa as rotinas.', doc: 'Documento de rotina escrito pela equipe.', apr: 'Gravado por um bot com gravar_aprendizado. Aguarda revisão de uma pessoa do setor.'};
-function select(n, center) {
-  sel = n; $$('#tree button').forEach(b => b.classList.toggle('sel', !!n && +b.dataset.n === n.i));
-  const box = $('#info'); if (!n) { box.classList.remove('on'); draw(); return; }
-  box.classList.add('on'); $('#itp').textContent = TL[n.t]; $('#itp').style.color = n.cor; $('#ih').textContent = n.nome; $('#ip').textContent = DESC[n.t];
-  const kids = E.filter(e => e[0] === n).map(e => e[1]), rows = [];
+function select(n, centralizar) {
+  sel = n; esconderPrevia(); $$('#tree button').forEach(b => b.classList.toggle('sel', !!n && +b.dataset.n === n.i));
+  const box = $('#info'); if (!n) { box.classList.remove('on', 'doc'); acordar(); return; }
+  box.classList.add('on'); box.classList.toggle('doc', !!n.id); box.scrollTop = 0;
+  $('#itp').textContent = TL[n.t]; $('#itp').style.color = n.cor; $('#ih').textContent = n.nome; $('#ip').textContent = DESC[n.t];
+  const kids = [...n.viz].filter(k => k !== n.par && k !== n.set && k !== root), rows = [];
   if (n.t === 'cofre') rows.push(['Setores', kids.length], ['Documentos', docs.length]);
   if (n.t === 'setor') rows.push(['Atribuições', kids.length], ['Documentos', docs.filter(d => d.set === n).length]);
   if (n.t === 'atr') rows.push(['Setor', n.set.nome], ['Rotinas', kids.filter(k => k.t === 'doc').length], ['Pendentes', kids.filter(k => k.t === 'apr').length]);
-  if (n.t === 'doc' || n.t === 'apr') { rows.push(['Setor', n.set.nome], ['Atribuição', n.par.nome], ['Status', n.st], ['Atualizado', n.upd]); if (n.autor) rows.push(['Autor', n.autor]); }
+  if (n.id) { rows.push(['Setor', n.set.nome], ['Atribuição', n.par.nome], ['Status', n.st], ['Atualizado', n.upd]); if (n.autor) rows.push(['Autor', n.autor]); }
   $('#idl').innerHTML = rows.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('');
-  $('#ia').innerHTML = n.id ? '<button class="btn sm" id="iopen">Abrir documento</button>' : '';
-  if ($('#iopen')) $('#iopen').onclick = () => abrirDoc(n.id);
-  if (center) { const go = () => { cam.x = -n.x; cam.y = -n.y; if (cam.k < .8) cam.k = .9; draw(); }; W ? go() : setTimeout(go, 60); }
-  draw();
+  // ligações clicáveis, como os backlinks do Obsidian
+  const ligados = [...n.viz].sort((a, b) => a.t.localeCompare(b.t) || a.nome.localeCompare(b.nome));
+  $('#ilig').innerHTML = ligados.length ? `<span class="note">Ligações</span>${ligados.map(k => `<button data-n="${k.i}"><i style="background:${k.cor}"></i>${esc(k.nome)}</button>`).join('')}` : '';
+  $$('#ilig button').forEach(b => b.onclick = () => select(N[+b.dataset.n], true));
+  $('#ia').innerHTML = n.id ? '<button class="btn sm" id="iopen">Abrir em tela cheia</button>' : '';
+  $('#iconteudo').innerHTML = '';
+  if (n.id) {
+    $('#iopen').onclick = () => abrirDoc(n.id);
+    $('#iconteudo').innerHTML = '<p class="note">Carregando conteúdo…</p>';
+    pegarDoc(n.id).then(d => { if (sel === n) $('#iconteudo').innerHTML = md(d.conteudo); })
+      .catch(e => { if (sel === n) $('#iconteudo').innerHTML = `<p class="erro">${esc(e.message)}</p>`; });
+  }
+  if (centralizar !== false) {
+    // amplia em direção ao nó; documentos ficam mais perto, como abrir uma nota no grafo
+    const k = Math.max(cam.k, {cofre: .7, setor: 1, atr: 1.35, doc: 1.9, apr: 1.9}[n.t]);
+    // com o painel aberto à direita, o nó fica no centro da área livre à esquerda
+    const desloc = W > 900 && box.offsetWidth ? -(box.offsetWidth / 2 + 16) / k : 0;
+    moverCamera({x: -n.x + desloc, y: -n.y, k});
+  }
+  acordar();
 }
 $('#info .x').onclick = () => select(null);
+addEventListener('keydown', e => { if (e.key === 'Escape' && sel && !dlg.open && $('#p-mapa').classList.contains('on')) select(null); });
 
 /* ---------------- diálogo, documento e busca ---------------- */
 const dlg = $('#dlg');

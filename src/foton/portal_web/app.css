@@ -219,3 +219,22 @@ dialog pre{white-space:pre-wrap;font-size:12.5px;color:var(--tx)}
 .md table{margin:10px 0}.md pre{background:var(--ink);padding:12px;border-radius:10px;white-space:pre-wrap}
 .res p{margin:6px 0 0;font-size:13px;color:var(--tx)}
 [hidden]{display:none!important}
+/* grafo estilo Obsidian: painel do nó e prévia */
+#info{max-height:calc(100% - 100px);overflow:auto;transition:width .2s}
+#info.doc{width:min(460px,calc(100% - 32px))}
+#iconteudo:empty{display:none}
+#iconteudo{border-top:1px solid var(--ln);padding-top:6px}
+#iconteudo h1{font-size:20px}#iconteudo h2{font-size:16.5px}#iconteudo h3{font-size:15px}
+#iconteudo p,#iconteudo li{font-size:14px}
+#ilig:empty{display:none}
+#ilig{display:flex;flex-direction:column;gap:2px;border-top:1px solid var(--ln);padding-top:8px}
+#ilig button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;font-size:13.5px;color:var(--tx)}
+#ilig button:hover,#ilig button:focus-visible{background:var(--gr2);color:var(--nv)}
+#ilig i{width:8px;height:8px;border-radius:50%;flex:none}
+#pv{position:absolute;z-index:3;width:min(340px,calc(100% - 16px));max-height:300px;overflow:hidden;padding:14px 16px;display:none;flex-direction:column;gap:6px;pointer-events:none;background:#141922f2;box-shadow:0 12px 40px #0008;-webkit-mask-image:linear-gradient(#000 80%,transparent);mask-image:linear-gradient(#000 80%,transparent)}
+#pv.on{display:flex}
+#pv b{font-family:var(--hd);font-size:16px}
+#pv .md h1,#pv .md h2,#pv .md h3{font-size:14px;margin:8px 0 4px}
+#pv .md p,#pv .md li{font-size:13px}
+#pv details{display:none}
+@media(max-width:600px){#info.doc{top:auto;bottom:80px;max-height:55%}}
