@@ -3,7 +3,7 @@ id: portal-web
 titulo: Portal web
 tipo: referencia
 status: publicado
-versao_foton: "0.3"
+versao_foton: "0.4"
 atualizado_em: "2026-12-13"
 fontes: [src/foton/portal.py, src/foton/portal_web/index.html, src/foton/portal_web/app.js, src/foton/portal_web/app.css, src/foton/portal_web/autorizar.html, src/foton/portal_web/autorizar.js, docs/PORTAL.md]
 relacionados: [fluxo-oauth, acesso-e-permissoes, seguranca]
@@ -27,8 +27,8 @@ Fóton. Referência completa de rotas: [docs/PORTAL.md](../PORTAL.md).
 | **Agentes** | vitrine de agentes e aba Custos (ainda sem dados) |
 | **Docs** | Começar, Autorização, Ferramentas MCP, API e respostas, Padrões de rotina |
 | Busca | a mesma busca híbrida dos bots, limitada aos cofres da pessoa |
-| Conta ▾ | Minhas conexões; para admin: Usuários e acessos (pessoas, conexões, aplicativos autorizados, registro de alterações) |
-| `/portal/autorizar` | consentimento OAuth no formato do Brainiac: aplicativo, permissões, `client_id`, `redirect_uri`, `resource`, acesso da pessoa, botões Recusar e Autorizar acesso; aviso quando o cliente se registrou sozinho |
+| Conta ▾ | Minhas conexões; para admin: Usuários e acessos (pessoas, conexões, aplicativos autorizados com Aprovar/Recusar para quem aguarda, registro de alterações) |
+| `/portal/autorizar` | consentimento OAuth no formato do Brainiac: aplicativo, permissões, `client_id`, `redirect_uri`, `resource`, acesso da pessoa, botões Recusar e Autorizar acesso; aviso quando o cliente se registrou sozinho; com `?aguardando=1`, página "Aplicativo aguardando aprovação" (cliente que se registrou e o admin ainda não aprovou) |
 
 O menu era um ícone de engrenagem e virou o botão "Conta ▾" porque o ícone parecia o sol da
 marca e ninguém o achava.

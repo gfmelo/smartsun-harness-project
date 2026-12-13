@@ -46,8 +46,8 @@ Lista viva. Quem resolve um item tira daqui e atualiza a nota correspondente.
 
 ## Validação ainda não registrada
 
-- Revogar a conexão derruba o bot (na WSL).
-- `deploy/backup.sh` gerando arquivo e uma restauração de teste (v0.4: agora há `deploy/restaurar.sh`).
-- WSL com Caddy/HTTPS em `https://localhost` e registro do OpenBot com aprovação do admin (v0.4).
+- OpenBot concluindo o login real (Sign in → Autorizar acesso → `identidade`) depois da correção do
+  re-registro (`c4af87d`). Registro, aprovação e ida ao consentimento já validados na WSL.
+- Login no portal pelo navegador com a raiz do Caddy importada no Windows.
 - Primeiras rotinas reais da equipe ingeridas (dependência crítica da proposta: cada pessoa
   escreve as suas rotinas no modelo).

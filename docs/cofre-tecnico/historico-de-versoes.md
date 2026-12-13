@@ -24,7 +24,9 @@ acompanha a versão lógica.
 - Imagem com versão fixa (`python:3.12.16-slim-bookworm`, `caddy:2.11.9`) e dependências travadas com
   hash (`deploy/requirements.lock`); Caddy sempre ligado, também na WSL (`https://localhost`).
 - Backup sem `.env`, com `integrity_check` e `.sha256`; `deploy/restaurar.sh`; `deploy/instalar-rotinas.sh` (cron).
-- Modelo de embeddings usa o cache primeiro; `FOTON_MODELO_OFFLINE`. DEPLOY.md sem tokens fixos para os bots.
+- Modelo de embeddings usa o cache primeiro; `FOTON_MODELO_OFFLINE`. DEPLOY.md sem tokens fixos para os bots (`0f06d01`).
+- Ajustes da validação com o OpenBot real: página "Aplicativo aguardando aprovação" (`3ee8c91`); re-registro
+  do mesmo aplicativo reaproveita o cliente aprovado e `/health` vira apelido de `/saude` (`c4af87d`).
 
 ## v0.3 (13/dez/2026): portal e OAuth
 

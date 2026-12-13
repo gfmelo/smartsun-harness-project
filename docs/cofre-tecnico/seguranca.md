@@ -49,6 +49,7 @@ tags: [seguranca, oauth, sessao, segredos]
 | Bots de admin gravam em qualquer lugar | admin tem `acesso` nulo; considerar uma conta não-admin para os bots |
 | Aprendizados pendentes aparecem na busca | `FOTON_APRENDIZADO_EXIGE_REVISAO=false` por padrão; um bot pode influenciar outro antes da revisão |
 | Registro dinâmico (RFC 7591) | padrão `fechado`; VPS e WSL usam `aprovacao` (aplicativo parado até um admin aprovar no portal, no máx. 20 aguardando, somem em 7 dias). `aberto` deixa qualquer site se registrar (a pessoa ainda precisa consentir): nunca na VPS; `foton diagnostico` alerta |
+| Re-registro reaproveita cliente | um `POST /register` com o mesmo nome e as mesmas URIs de retorno recebe o `client_id` já aprovado; não dá acesso a nada além do que o `client_id` público já dá (o código volta só para essas URIs e a pessoa ainda consente) |
 | Raiz do Caddy importada no Windows (WSL) | só vale para `localhost` daquela máquina; remover com `certutil -user -delstore Root "Caddy Local Authority"` se a WSL for desmontada |
 | Backup da VPS desligado no painel | ativar antes de produção |
 

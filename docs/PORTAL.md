@@ -21,6 +21,8 @@ portal e o cookie do portal não entra no MCP.
    autorizados** (client_id, nome e URIs de retorno HTTPS ou localhost) ou com
    `foton cliente`. Se o aplicativo se registra sozinho (OpenBot), ele aparece ali como
    **Aguardando aprovação** e o admin clica em **Aprovar** (`FOTON_OAUTH_REGISTRO=aprovacao`).
+   Até lá, quem tenta conectar vê a página "Aplicativo aguardando aprovação". Se o aplicativo se
+   registrar de novo (o OpenBot faz isso a cada login), recebe o mesmo cliente já aprovado.
 2. No cliente (Claude, Grok Bot, OpenBot…), a pessoa adiciona a URL do MCP.
 3. O cliente abre `/authorize`, que leva a `/portal/autorizar?pedido=…`. Sem
    sessão, a página pede e-mail e senha; com sessão, mostra o aplicativo, as

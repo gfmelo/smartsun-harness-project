@@ -42,7 +42,7 @@ Esta nota resume o que cada ambiente é e como operar.
 |---|---|
 | Atualizar código | `deploy/backup.sh`, `git pull origin <branch>`, `docker compose up -d --build`, `foton diagnostico` |
 | Ver logs | `docker compose logs -f foton` |
-| Saúde | `curl -s http://127.0.0.1:8000/saude` |
+| Saúde | `curl -s http://127.0.0.1:8000/saude` (ou `/health`, mesmo conteúdo) e `curl -sk https://localhost/saude` na WSL |
 | Reindexar rotinas | `docker compose exec foton foton ingerir /conhecimento` |
 | Revisar aprendizados | `foton listar --origem aprendizado --status pendente`, `foton ver <id>`, `foton aprovar\|rejeitar <id>` |
 | Backup | `deploy/backup.sh`: cópia consistente (API de backup do SQLite + `integrity_check`) + `conhecimento` + `dados/estrutura.yaml`, **sem `.env`**, `.sha256`, 14 dias em `~/backups-foton` (`FOTON_BACKUP_DIR`, `FOTON_BACKUP_DIAS`) |

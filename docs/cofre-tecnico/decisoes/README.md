@@ -3,7 +3,7 @@ id: decisoes
 titulo: Decisões de arquitetura (ADRs)
 tipo: indice
 status: publicado
-versao_foton: "0.3"
+versao_foton: "0.4"
 atualizado_em: "2026-12-13"
 fontes: []
 relacionados: [indice, lacunas-e-pendencias]
@@ -23,6 +23,7 @@ Uma decisão por arquivo, numerada. Decisão que mudar não é apagada: o ADR an
 | [0005](0005-ler-cofre-inteiro-gravar-na-atribuicao.md) | Agente lê o cofre inteiro e grava só na atribuição do usuário | aceita |
 | [0006](0006-aprendizados-como-proposta.md) | Aprendizados dos bots entram como proposta com revisão humana | aceita |
 | [0007](0007-portal-no-mesmo-processo.md) | Portal web no mesmo processo, sem framework de frontend | aceita |
-| [0008](0008-validacao-local-antes-da-vps.md) | Validar na WSL antes da VPS HostGator | aceita |
+| [0008](0008-validacao-local-antes-da-vps.md) | Validar na WSL antes da VPS HostGator (WSL como cópia da VPS desde a v0.4) | aceita |
+| [0009](0009-registro-com-aprovacao-do-admin.md) | Registro de aplicativos com aprovação do admin | aceita |
 
 Para registrar uma decisão nova, copie um ADR existente, use o próximo número e adicione a linha acima.
