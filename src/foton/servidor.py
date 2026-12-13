@@ -26,6 +26,7 @@ from . import __version__
 from .auth import AutenticacaoToken, bot_do_token
 from .base import STATUS_APROVADO, STATUS_PENDENTE, STATUS_REJEITADO, Base, normalizar
 from .config import BOT_LOCAL, Bot, Config
+from .portal import criar_portal, e_rota_do_portal
 from .trechos import dividir
 
 INSTRUCOES = """\
@@ -254,7 +255,7 @@ def criar_servidor(config: Config, base: Base) -> MCPServer:
 
 
 def criar_app_http(config: Config, base: Base):
-    """App ASGI (Streamable HTTP em /mcp) com autenticação por token."""
+    """App ASGI: MCP (Streamable HTTP em /mcp, token por bot) + portal web."""
     if not config.tokens:
         raise RuntimeError("Defina FOTON_TOKENS (ex.: grok:um-token-longo) antes de abrir o servidor HTTP")
     mcp = criar_servidor(config, base)
@@ -266,4 +267,16 @@ def criar_app_http(config: Config, base: Base):
             allowed_origins=[f"https://{h}" for h in config.hosts_permitidos],
         )
     app = mcp.streamable_http_app(host=config.host, transport_security=seguranca)
-    return AutenticacaoToken(app, config.tokens, config.requisicoes_por_minuto)
+    bots = AutenticacaoToken(app, config.tokens, config.requisicoes_por_minuto)
+    portal = criar_portal(config, base)
+
+    async def despachar(scope, receive, send):
+        """Portal (pessoas, cookie) em /, /api/v1 e /portal; o resto (/mcp, /saude)
+        segue para o MCP com token de bot. O lifespan vai sempre ao app do MCP,
+        que mantém o gerenciador de sessões."""
+        if scope["type"] == "http" and e_rota_do_portal(scope.get("path", "")):
+            await portal(scope, receive, send)
+        else:
+            await bots(scope, receive, send)
+
+    return despachar

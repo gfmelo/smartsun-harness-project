@@ -179,6 +179,32 @@ class Base:
                 db.execute("ALTER TABLE documentos ADD COLUMN atribuicao TEXT")
             db.execute("CREATE INDEX IF NOT EXISTS documentos_hier ON documentos(cofre, setor, atribuicao)")
             db.execute("CREATE INDEX IF NOT EXISTS documentos_autor ON documentos(autor, origem, criado_em)")
+            # v0.3: portal web (pessoas, sessões e nomes de exibição da hierarquia).
+            db.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS rotulos (
+                    tipo TEXT NOT NULL,          -- cofre | setor | atribuicao
+                    chave TEXT NOT NULL,         -- valor normalizado (ex.: contas-a-pagar)
+                    nome TEXT NOT NULL,          -- como a equipe escreve (ex.: Contas a pagar)
+                    PRIMARY KEY (tipo, chave)
+                );
+                CREATE TABLE IF NOT EXISTS usuarios (
+                    email TEXT PRIMARY KEY,
+                    nome TEXT NOT NULL,
+                    senha TEXT NOT NULL,         -- scrypt$n$r$p$sal$hash
+                    cofres TEXT,                 -- JSON com a lista; NULL = todos
+                    ativo INTEGER NOT NULL DEFAULT 1,
+                    criado_em TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS sessoes (
+                    id TEXT PRIMARY KEY,         -- sha256 do valor do cookie (o valor não é guardado)
+                    email TEXT NOT NULL REFERENCES usuarios(email) ON DELETE CASCADE,
+                    criada_em TEXT NOT NULL,
+                    expira_em TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS sessoes_email ON sessoes(email);
+                """
+            )
 
             modelo = self._meta("modelo")
             if modelo is not None and modelo != self.embedder.nome:
@@ -246,8 +272,10 @@ class Base:
         tags: list[str] | None = None,
     ) -> tuple[int, bool]:
         """Insere ou atualiza um documento. Devolve (id, mudou)."""
+        rotulos = [("cofre", cofre), ("setor", setor), ("atribuicao", atribuicao)]
         cofre = normalizar(cofre) or COFRE_PADRAO
         setor, atribuicao = normalizar(setor), normalizar(atribuicao)
+        self._guardar_rotulos(rotulos)
         h = hash_texto(json.dumps([conteudo, cofre, setor, atribuicao]))
         atual = next(iter(self._ler("SELECT id, hash FROM documentos WHERE caminho=?", (caminho,))), None)
         if atual and atual["hash"] == h:
@@ -285,6 +313,24 @@ class Base:
                     (tid, sqlite_vec.serialize_float32(v), cofre),
                 )
             return doc_id, True
+
+    def _guardar_rotulos(self, pares: Iterable[tuple[str, str | None]]) -> None:
+        """Guarda o nome de exibição quando a equipe escreveu algo além do slug
+        (acento, maiúscula, espaço). "contas-a-pagar" sozinho não sobrescreve
+        um "Contas a pagar" já guardado."""
+        novos = [(t, normalizar(v), str(v).strip()) for t, v in pares
+                 if v and normalizar(v) and str(v).strip() != normalizar(v)]
+        if not novos:
+            return
+        with self._lock_escrita, self._escrita as db:
+            db.executemany(
+                "INSERT INTO rotulos(tipo, chave, nome) VALUES (?,?,?) "
+                "ON CONFLICT(tipo, chave) DO UPDATE SET nome=excluded.nome",
+                novos,
+            )
+
+    def rotulos(self) -> dict[tuple[str, str], str]:
+        return {(r["tipo"], r["chave"]): r["nome"] for r in self._ler("SELECT tipo, chave, nome FROM rotulos")}
 
     def _apagar_trechos(self, doc_id: int) -> None:
         ids = [r[0] for r in self._escrita.execute("SELECT id FROM trechos WHERE documento_id=?", (doc_id,))]
@@ -486,6 +532,62 @@ class Base:
             (doc_id,),
         )), None)
         return (self._doc(r), r["conteudo"]) if r else None
+
+    # ------------------------------------------------------- usuários (portal)
+    def salvar_usuario(self, email: str, nome: str, senha_hash: str, cofres: list[str] | None) -> None:
+        cofres_j = None if cofres is None else json.dumps(sorted({normalizar(c) for c in cofres if normalizar(c)}))
+        with self._lock_escrita, self._escrita as db:
+            db.execute(
+                "INSERT INTO usuarios(email, nome, senha, cofres, ativo, criado_em) VALUES (?,?,?,?,1,?) "
+                "ON CONFLICT(email) DO UPDATE SET nome=excluded.nome, senha=excluded.senha, "
+                "cofres=excluded.cofres, ativo=1",
+                (email.strip().lower(), nome.strip(), senha_hash, cofres_j, _agora()),
+            )
+            # trocar a senha encerra as sessões abertas
+            db.execute("DELETE FROM sessoes WHERE email=?", (email.strip().lower(),))
+
+    def usuario(self, email: str) -> dict | None:
+        r = next(iter(self._ler("SELECT * FROM usuarios WHERE email=?", (email.strip().lower(),))), None)
+        if not r:
+            return None
+        return {"email": r["email"], "nome": r["nome"], "senha": r["senha"], "ativo": bool(r["ativo"]),
+                "cofres": None if r["cofres"] is None else json.loads(r["cofres"])}
+
+    def usuarios(self) -> list[dict]:
+        return [
+            {"email": r["email"], "nome": r["nome"], "ativo": bool(r["ativo"]),
+             "cofres": None if r["cofres"] is None else json.loads(r["cofres"])}
+            for r in self._ler("SELECT email, nome, ativo, cofres FROM usuarios ORDER BY email")
+        ]
+
+    def desativar_usuario(self, email: str) -> bool:
+        with self._lock_escrita, self._escrita as db:
+            cur = db.execute("UPDATE usuarios SET ativo=0 WHERE email=?", (email.strip().lower(),))
+            db.execute("DELETE FROM sessoes WHERE email=?", (email.strip().lower(),))
+            return cur.rowcount > 0
+
+    def criar_sessao(self, sessao_hash: str, email: str, expira_em: str) -> None:
+        with self._lock_escrita, self._escrita as db:
+            db.execute("DELETE FROM sessoes WHERE expira_em < ?", (_agora(),))
+            db.execute(
+                "INSERT INTO sessoes(id, email, criada_em, expira_em) VALUES (?,?,?,?)",
+                (sessao_hash, email, _agora(), expira_em),
+            )
+
+    def sessao(self, sessao_hash: str) -> dict | None:
+        r = next(iter(self._ler(
+            "SELECT u.email, u.nome, u.cofres FROM sessoes s JOIN usuarios u ON u.email=s.email "
+            "WHERE s.id=? AND s.expira_em > ? AND u.ativo=1",
+            (sessao_hash, _agora()),
+        )), None)
+        if not r:
+            return None
+        return {"email": r["email"], "nome": r["nome"],
+                "cofres": None if r["cofres"] is None else json.loads(r["cofres"])}
+
+    def encerrar_sessao(self, sessao_hash: str) -> None:
+        with self._lock_escrita, self._escrita as db:
+            db.execute("DELETE FROM sessoes WHERE id=?", (sessao_hash,))
 
     def aprendizados_desde(self, autor: str, desde_iso: str) -> int:
         return self._ler(

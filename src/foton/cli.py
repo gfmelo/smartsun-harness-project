@@ -53,6 +53,16 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("gerar-token", help="gera um token aleatório para um bot")
 
+    u = sub.add_parser("usuario", help="contas de pessoas no portal web")
+    us = u.add_subparsers(dest="acao", required=True)
+    s = us.add_parser("criar", help="cria ou atualiza (troca a senha e encerra as sessões)")
+    s.add_argument("email")
+    s.add_argument("--nome", required=True)
+    s.add_argument("--cofres", help="lista separada por vírgula; sem ela, acessa todos")
+    us.add_parser("listar")
+    s = us.add_parser("desativar", help="bloqueia a conta e encerra as sessões")
+    s.add_argument("email")
+
     a = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     config = Config.do_ambiente()
@@ -125,6 +135,29 @@ def main(argv: list[str] | None = None) -> int:
         doc, conteudo = achado
         print(json.dumps({k: v for k, v in doc.__dict__.items()}, ensure_ascii=False, indent=2))
         print(conteudo)
+        return 0
+
+    if a.cmd == "usuario":
+        if a.acao == "criar":
+            import getpass
+
+            from .portal import hash_senha
+
+            senha = getpass.getpass("Senha (mín. 10 caracteres): ")
+            if len(senha) < 10 or senha != getpass.getpass("Repita a senha: "):
+                print("senha curta ou diferente", file=sys.stderr)
+                return 1
+            cofres = [c for c in (a.cofres or "").split(",") if c.strip()] or None
+            base.salvar_usuario(a.email, a.nome, hash_senha(senha), cofres)
+            print("ok")
+        elif a.acao == "listar":
+            for us_ in base.usuarios():
+                cof = ",".join(us_["cofres"]) if us_["cofres"] is not None else "todos"
+                print(f"{us_['email']:<35} {'ativo' if us_['ativo'] else 'inativo':<8} {cof:<30} {us_['nome']}")
+        elif a.acao == "desativar":
+            ok = base.desativar_usuario(a.email)
+            print("ok" if ok else "não encontrado")
+            return 0 if ok else 1
         return 0
 
     if a.cmd in ("aprovar", "rejeitar"):

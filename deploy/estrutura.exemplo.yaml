@@ -1,0 +1,20 @@
+# Exemplo de estrutura declarada (FOTON_ESTRUTURA). A estrutura real da
+# empresa fica na VPS, fora deste repositório público.
+# O mapa do portal mostra cofres, setores e atribuições declarados aqui
+# mesmo antes de existirem documentos. As chaves usam o formato normalizado
+# (minúsculas, sem acento, com hífen); o valor é o nome de exibição.
+cofres:
+  administrativo:
+    nome: Administrativo
+    setores:
+      financeiro:
+        nome: Financeiro
+        atribuicoes:
+          contas-a-pagar: Contas a pagar
+          conciliacao-bancaria: Conciliação bancária
+      fiscal:
+        nome: Fiscal
+        atribuicoes:
+          entrada-de-notas: Entrada de notas fiscais
+  comercial:
+    nome: Comercial

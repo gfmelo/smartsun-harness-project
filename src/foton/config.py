@@ -78,6 +78,17 @@ class Config:
     aprendizados_por_dia: int = 50
     # Quantos cálculos de embedding rodam ao mesmo tempo.
     embeddings_simultaneos: int = 2
+    # Portal web (pessoas). URL pública mostrada nas telas de conexão, ex.:
+    # https://foton.exemplo.com.br (sem ela, usa o endereço da própria requisição).
+    url_publica: str = ""
+    # Cofres que aparecem como "em breve" antes de terem documentos.
+    # SUPOSIÇÃO: comercial e diretoria, conforme o Glaucio citou.
+    cofres_previstos: list[str] = field(default_factory=lambda: ["administrativo", "comercial", "diretoria"])
+    # Arquivo YAML com cofres > setores > atribuições declarados (ver
+    # deploy/estrutura.exemplo.yaml). Opcional.
+    estrutura: Path | None = None
+    # Cookie só por HTTPS (desligue apenas em teste local sem HTTPS).
+    cookie_seguro: bool = True
 
     @classmethod
     def do_ambiente(cls) -> "Config":
@@ -96,4 +107,8 @@ class Config:
             requisicoes_por_minuto=int(e.get("FOTON_REQUISICOES_POR_MINUTO", cls.requisicoes_por_minuto)),
             aprendizados_por_dia=int(e.get("FOTON_APRENDIZADOS_POR_DIA", cls.aprendizados_por_dia)),
             embeddings_simultaneos=int(e.get("FOTON_EMBEDDINGS_SIMULTANEOS", cls.embeddings_simultaneos)),
+            url_publica=e.get("FOTON_URL_PUBLICA", ""),
+            cofres_previstos=_lista(e.get("FOTON_COFRES_PREVISTOS")) or ["administrativo", "comercial", "diretoria"],
+            cookie_seguro=_bool(e.get("FOTON_COOKIE_SEGURO"), True),
+            estrutura=Path(e["FOTON_ESTRUTURA"]) if e.get("FOTON_ESTRUTURA") else None,
         )
