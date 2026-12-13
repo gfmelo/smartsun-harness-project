@@ -34,6 +34,25 @@ from .auth import bot_do_token
 from .base import Base
 from .config import Config
 
+# O SDK anuncia só client_secret_post/basic nos metadados. Nossos clientes são públicos
+# (PKCE, sem segredo): anunciar "none" para que clientes que só funcionam assim (OpenBot,
+# Claude Code) não desistam antes do registro/login.
+import mcp.server.auth.routes as _rotas_sdk
+
+_build_original = _rotas_sdk.build_metadata
+
+
+def _build_com_none(*args, **kwargs):
+    meta = _build_original(*args, **kwargs)
+    metodos = ["none", "client_secret_post", "client_secret_basic"]
+    meta.token_endpoint_auth_methods_supported = metodos
+    if meta.revocation_endpoint:
+        meta.revocation_endpoint_auth_methods_supported = metodos
+    return meta
+
+
+_rotas_sdk.build_metadata = _build_com_none
+
 ESCOPO_LER = "conhecimento:ler"
 ESCOPO_PROPOR = "conhecimento:propor"
 ESCOPOS = [ESCOPO_LER, ESCOPO_PROPOR]

@@ -93,6 +93,7 @@ def test_metadados_e_401(ambiente):
     meta = cliente.get("/.well-known/oauth-authorization-server").json()
     assert meta["authorization_endpoint"] == "https://foton.teste/authorize"
     assert "S256" in meta["code_challenge_methods_supported"]
+    assert "none" in meta["token_endpoint_auth_methods_supported"]  # clientes públicos (PKCE)
     r = cliente.post("/mcp", json={})
     assert r.status_code == 401 and "resource_metadata" in r.headers.get("www-authenticate", "")
 
