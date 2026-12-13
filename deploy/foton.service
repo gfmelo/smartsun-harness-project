@@ -1,0 +1,15 @@
+# Alternativa sem Docker: systemd. Ajuste os caminhos e copie para
+# /etc/systemd/system/foton.service; depois: systemctl enable --now foton
+[Unit]
+Description=Fóton - servidor MCP da SmartSun
+After=network-online.target
+
+[Service]
+User=foton
+WorkingDirectory=/opt/foton
+EnvironmentFile=/opt/foton/.env
+ExecStart=/opt/foton/.venv/bin/foton servir
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,5 @@
+# HTTPS automático (Let's Encrypt). Requer um domínio apontando para a VPS
+# e a variável FOTON_DOMINIO no .env.
+{$FOTON_DOMINIO} {
+	reverse_proxy foton:8000
+}

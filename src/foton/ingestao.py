@@ -1,0 +1,87 @@
+"""Ingestão de documentos de uma pasta para a base.
+
+Convenção (SUPOSIÇÃO): a primeira subpasta indica o setor.
+    conhecimento/administrativo/levantamento-financeiro.md  -> setor "administrativo"
+Arquivos que começam com "_" (modelos) são ignorados. Arquivos que não mudaram (mesmo hash) são pulados. Arquivos que sumiram
+da pasta são removidos da base.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .base import Base
+from .leitores import EXTENSOES, ler_arquivo
+from .trechos import dividir
+
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class Relatorio:
+    novos_ou_alterados: list[str] = field(default_factory=list)
+    sem_mudanca: list[str] = field(default_factory=list)
+    removidos: list[str] = field(default_factory=list)
+    erros: dict[str, str] = field(default_factory=dict)
+
+
+def separar_cabecalho(texto: str) -> tuple[dict, str]:
+    """Separa o cabeçalho YAML (--- ... ---) do corpo, se houver."""
+    m = re.match(r"\A---\s*\n(.*?)\n---\s*(?:\n|\Z)", texto, re.DOTALL)
+    if not m:
+        return {}, texto
+    import yaml
+
+    try:
+        dados = yaml.safe_load(m.group(1)) or {}
+    except yaml.YAMLError:
+        return {}, texto
+    return (dados if isinstance(dados, dict) else {}), texto[m.end():]
+
+
+def titulo_do_texto(texto: str, padrao: str) -> str:
+    m = re.search(r"^#\s+(.+)$", texto, re.MULTILINE)
+    return m.group(1).strip() if m else padrao
+
+
+def ingerir_pasta(
+    base: Base, raiz: Path, *, tamanho: int = 1200, sobreposicao: int = 200, remover_ausentes: bool = True
+) -> Relatorio:
+    raiz = raiz.resolve()
+    rel = Relatorio()
+    vistos: set[str] = set()
+    for arq in sorted(raiz.rglob("*")):
+        if not arq.is_file() or arq.suffix.lower() not in EXTENSOES or arq.name.startswith((".", "~$", "_")):
+            continue
+        caminho = arq.relative_to(raiz).as_posix()
+        vistos.add(caminho)
+        partes = Path(caminho).parts
+        setor = partes[0] if len(partes) > 1 else None
+        try:
+            texto = ler_arquivo(arq)
+            cab, corpo = separar_cabecalho(texto)
+            if not corpo.strip():
+                rel.erros[caminho] = "arquivo sem texto extraível (PDF escaneado?)"
+                continue
+            titulo = str(cab.get("titulo") or titulo_do_texto(corpo, arq.stem.replace("-", " ").replace("_", " ")))
+            tags = cab.get("palavras_chave") or []
+            _, mudou = base.salvar_documento(
+                caminho=caminho,
+                titulo=titulo,
+                conteudo=texto,
+                trechos=dividir(corpo, tamanho, sobreposicao),
+                setor=str(cab.get("setor") or setor or "") or None,
+                tags=[str(t) for t in tags] if isinstance(tags, list) else [],
+            )
+            (rel.novos_ou_alterados if mudou else rel.sem_mudanca).append(caminho)
+        except Exception as e:  # noqa: BLE001 - um arquivo ruim não derruba a ingestão
+            log.exception("Falha ao ingerir %s", caminho)
+            rel.erros[caminho] = str(e)
+    if remover_ausentes:
+        for caminho in sorted(base.caminhos("documento") - vistos):
+            base.remover_documento(caminho)
+            rel.removidos.append(caminho)
+    return rel

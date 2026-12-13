@@ -1,0 +1,29 @@
+# Sobe o Fóton (e, opcionalmente, o Caddy para HTTPS).
+#   docker compose up -d                      -> só o Fóton em 127.0.0.1:8000
+#   docker compose --profile https up -d      -> Fóton + Caddy com HTTPS automático
+services:
+  foton:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./dados:/dados                 # banco + cache do modelo (fazer backup desta pasta)
+      - ./conhecimento:/conhecimento:ro
+    ports:
+      - "127.0.0.1:8000:8000"          # só local; acesso externo passa pelo Caddy
+
+  caddy:
+    image: caddy:2
+    profiles: ["https"]
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [foton]
+
+volumes:
+  caddy_data:

@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+dados/
+*.egg-info/
+.pytest_cache/
+# documentos reais da SmartSun não vão para o Git (repo público)
+/conhecimento/**
+!/conhecimento/**/
+!/conhecimento/_LEIA-ME.md
