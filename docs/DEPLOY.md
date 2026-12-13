@@ -137,6 +137,11 @@ curl -s http://127.0.0.1:8000/saude  # {"ok":true,...}
 curl -sI https://<DOMINIO>/saude     # HTTP/2 200, certificado emitido pelo Caddy
 ```
 
+> **Se o modelo não baixar (HTTP 429 do Hugging Face):** o download anônimo pode ser
+> limitado e o contêiner fica reiniciando. Saídas: (a) crie um token de leitura grátis em
+> huggingface.co e coloque `HF_TOKEN=<token>` no `.env`; ou (b) copie a pasta
+> `dados/cache/fastembed` de uma máquina onde o modelo já baixou (ex.: a VM de validação).
+
 ## 6. Sua conta no portal
 
 ```bash
