@@ -276,3 +276,5 @@ body.oauth{display:flex;min-height:100%;align-items:center;justify-content:cente
 .perm li{display:flex;flex-direction:column;gap:2px;padding:10px 12px 10px 14px;border-left:3px solid var(--si);background:var(--gr2);border-radius:8px}
 .perm li span{font-size:13.5px;color:var(--fm)}
 .lnk{background:none;border:0;padding:0;color:var(--si);text-decoration:underline;font-size:inherit}
+.dados{margin:0;display:grid;grid-template-columns:auto 1fr;gap:8px 14px;font-size:13.5px;padding:12px 14px;background:var(--gr2);border-radius:10px}
+.dados dt{color:var(--fm)}.dados dd{margin:0}.dados code{background:none;padding:0;word-break:break-all}

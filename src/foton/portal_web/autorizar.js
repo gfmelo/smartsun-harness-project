@@ -36,7 +36,10 @@ async function carregar() {
     grava = p.acesso.filter(a => a.atribuicao).map(nome).join(', ') || 'nenhuma atribuição (só leitura)';
   }
   $('#acesso').innerHTML = `<p><b>lê:</b> ${esc(le)}; <b>grava em:</b> ${esc(grava)}</p>`;
-  try { $('#dest').textContent = new URL(p.redirect_uri).origin; } catch (e) { $('#dest').textContent = p.redirect_uri || ''; }
+  $('#cid').textContent = p.client_id;
+  $('#dest').textContent = p.redirect_uri || '';
+  $('#rec').textContent = p.resource || 'Servidor MCP do Fóton';
+  $('#auto').hidden = p.cadastro !== 'automatico';
   tela('pedido'); $('#permitir').focus();
 }
 const nomeCofre = (cs, c) => cs.find(x => x.cofre === c)?.nome || c;
