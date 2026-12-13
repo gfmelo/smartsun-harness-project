@@ -15,7 +15,9 @@ from .embeddings import criar_embedder
 
 
 def _base(config: Config) -> Base:
-    return Base(config.banco, criar_embedder(config.modelo_embeddings))
+    return Base(
+        config.banco, criar_embedder(config.modelo_embeddings), max_embeddings_simultaneos=config.embeddings_simultaneos
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -31,10 +33,15 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("buscar", help="testa uma busca pela linha de comando")
     s.add_argument("pergunta")
+    s.add_argument("--cofre")
     s.add_argument("--setor")
+    s.add_argument("--atribuicao")
     s.add_argument("--limite", type=int, default=5)
 
+    sub.add_parser("estrutura", help="mostra a árvore cofre > setor > atribuição")
+
     s = sub.add_parser("listar", help="lista documentos")
+    s.add_argument("--cofre")
     s.add_argument("--origem", choices=["documento", "aprendizado"])
     s.add_argument("--status", choices=[STATUS_APROVADO, STATUS_PENDENTE, STATUS_REJEITADO])
 
@@ -73,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
 
         rel = ingerir_pasta(
             base, a.pasta, tamanho=config.tamanho_trecho, sobreposicao=config.sobreposicao,
-            remover_ausentes=not a.manter_ausentes,
+            remover_ausentes=not a.manter_ausentes, cofre_padrao=config.cofre_padrao,
         )
         print(f"novos/alterados: {len(rel.novos_ou_alterados)}  sem mudança: {len(rel.sem_mudanca)}  "
               f"removidos: {len(rel.removidos)}  erros: {len(rel.erros)}")
@@ -86,14 +93,27 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if rel.erros else 0
 
     if a.cmd == "buscar":
-        for r in base.buscar(a.pergunta, limite=a.limite, setor=a.setor):
-            print(f"[{r.pontuacao}] #{r.documento_id} {r.titulo} > {r.secao} ({r.status})")
+        cofres = [a.cofre] if a.cofre else None
+        for r in base.buscar(a.pergunta, limite=a.limite, cofres=cofres, setor=a.setor, atribuicao=a.atribuicao):
+            hier = " > ".join(x for x in (r.cofre, r.setor, r.atribuicao) if x)
+            print(f"[{r.pontuacao}] #{r.documento_id} {r.titulo} [{hier}] > {r.secao} ({r.status})")
             print("    " + r.texto[:300].replace("\n", " ") + ("..." if len(r.texto) > 300 else ""))
         return 0
 
+    if a.cmd == "estrutura":
+        for c in base.estrutura():
+            print(f"{c['cofre']} ({c['documentos']})")
+            for st in c["setores"]:
+                print(f"  {st['setor'] or '(sem setor)'} ({st['documentos']})")
+                for at in st["atribuicoes"]:
+                    pend = f", {at['pendentes']} pendentes" if at["pendentes"] else ""
+                    print(f"    {at['atribuicao'] or '(sem atribuição)'} ({at['documentos']}{pend})")
+        return 0
+
     if a.cmd == "listar":
-        for d in base.listar(origem=a.origem, status=a.status):
-            print(f"#{d.id:<4} {d.status:<9} {d.origem:<11} {d.setor or '-':<15} {d.titulo}"
+        for d in base.listar(cofres=[a.cofre] if a.cofre else None, origem=a.origem, status=a.status):
+            hier = " > ".join(x for x in (d.cofre, d.setor, d.atribuicao) if x)
+            print(f"#{d.id:<4} {d.status:<9} {d.origem:<11} {hier:<40} {d.titulo}"
                   + (f"  (por {d.autor})" if d.autor else ""))
         return 0
 

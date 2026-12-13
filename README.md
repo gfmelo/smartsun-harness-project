@@ -13,14 +13,36 @@ Equipe ──rotinas──▶ conhecimento/ ──foton ingerir──▶ ┌─�
                                                      └──────────────┘
 ```
 
+## Organização: cofre > setor > atribuição
+
+O conhecimento é dividido em **cofres** (Administrativo agora; Comercial,
+Diretoria etc. depois). Dentro de cada cofre há **setores** e, dentro deles,
+**atribuições**. Paralelo com o Brainiac da Softcom: cofre = cofre,
+setor = squad, atribuição = produto.
+
+```
+administrativo                 <- cofre
+  financeiro                   <- setor
+    contas-a-pagar             <- atribuição
+    conciliacao
+  rh
+    folha
+comercial
+  vendas
+    propostas
+```
+
+Cada bot só enxerga os cofres liberados no seu token.
+
 ## Ferramentas MCP
 
 | Ferramenta | O que faz |
 |---|---|
-| `buscar_conhecimento(pergunta, setor?, limite?, incluir_pendentes?)` | Busca híbrida (significado + palavras) e devolve os trechos mais relevantes |
+| `estrutura_conhecimento()` | Árvore cofre > setor > atribuição com contagem de documentos |
+| `buscar_conhecimento(pergunta, cofre?, setor?, atribuicao?, limite?, incluir_pendentes?)` | Busca híbrida (significado + palavras) e devolve os trechos mais relevantes |
 | `ler_documento(documento_id)` | Texto completo de um documento |
-| `listar_documentos(setor?, origem?)` | O que existe na base |
-| `gravar_aprendizado(titulo, conteudo, setor?, tags?, fonte?)` | O bot registra algo novo; entra como **pendente** |
+| `listar_documentos(cofre?, setor?, atribuicao?, origem?)` | O que existe na base |
+| `gravar_aprendizado(titulo, conteudo, setor, atribuicao?, cofre?, tags?, fonte?)` | O bot registra algo novo; entra como **pendente** |
 
 Ingerir documentos e aprovar/rejeitar aprendizados ficam **só na linha de
 comando**, fora do alcance dos bots.
@@ -40,16 +62,27 @@ comando**, fora do alcance dos bots.
 - **Formatos aceitos:** `.md`, `.txt`, `.pdf` (com texto, não escaneado), `.docx`.
 - **Transporte:** Streamable HTTP em `/mcp`, com token por bot
   (`Authorization: Bearer <token>`). Também roda em stdio para uso local.
+- **Acesso e limites por bot:** cada token diz quais cofres o bot acessa.
+  Cada bot tem até 120 requisições por minuto (responde 429 acima disso) e
+  até 50 aprendizados por dia. Configurável no `.env`.
+- **Concorrência:** testado com 15 bots simultâneos (300 chamadas, 0 erros,
+  95% abaixo de 150 ms) e 30 bots (95% abaixo de 240 ms), com embedder de
+  teste. Para medir na VPS com o modelo real: `scripts/teste_carga.py`.
 
 ## Organização do conhecimento
 
 ```
 conhecimento/
-  _LEIA-ME.md              <- arquivos com "_" não são indexados
-  administrativo/          <- a pasta define o setor (o cabeçalho YAML, se houver, vale mais)
-    levantamento-financeiro.md
-    conciliacao-bancaria.docx
+  _LEIA-ME.md                      <- arquivos com "_" não são indexados
+  administrativo/                  <- cofre
+    financeiro/                    <- setor
+      contas-a-pagar/              <- atribuição
+        rotina-diaria.md
+      levantamento-financeiro.pdf  <- sem atribuição
 ```
+
+As pastas definem cofre, setor e atribuição; o cabeçalho YAML (`cofre:`,
+`setor:`, `atribuicao:`), se houver, vale mais que as pastas.
 
 Markdown com cabeçalho YAML (modelo de rotina do Fóton) tem `titulo`, `setor` e
 `palavras_chave` aproveitados na indexação.
@@ -102,6 +135,7 @@ Qualquer cliente MCP com Streamable HTTP:
 ## Revisar aprendizados dos bots
 
 ```bash
+foton estrutura
 foton listar --origem aprendizado --status pendente
 foton ver 42
 foton aprovar 42      # ou: foton rejeitar 42

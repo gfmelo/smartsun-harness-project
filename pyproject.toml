@@ -1,6 +1,6 @@
 [project]
 name = "foton"
-version = "0.1.0"
+version = "0.2.0"
 description = "Fóton: servidor MCP com base de conhecimento (RAG) para os agentes da SmartSun"
 readme = "README.md"
 requires-python = ">=3.11"

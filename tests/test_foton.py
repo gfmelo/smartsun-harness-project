@@ -30,11 +30,19 @@ def base(tmp_path: Path) -> Base:
 
 @pytest.fixture
 def pasta(tmp_path: Path) -> Path:
-    d = tmp_path / "conhecimento" / "administrativo"
+    raiz = tmp_path / "conhecimento"
+    d = raiz / "administrativo" / "financeiro" / "conciliacao"
     d.mkdir(parents=True)
     (d / "conciliacao.md").write_text(ROTINA, encoding="utf-8")
-    (d / "folha.txt").write_text("Folha de pagamento\n\nA folha fecha no dia 25. Enviar para a contabilidade.", encoding="utf-8")
-    return tmp_path / "conhecimento"
+    (raiz / "administrativo" / "rh").mkdir(parents=True)
+    (raiz / "administrativo" / "rh" / "folha.txt").write_text(
+        "Folha de pagamento\n\nA folha fecha no dia 25. Enviar para a contabilidade.", encoding="utf-8"
+    )
+    (raiz / "comercial" / "vendas").mkdir(parents=True)
+    (raiz / "comercial" / "vendas" / "proposta.md").write_text(
+        "# Proposta comercial\n\nToda proposta de usina solar passa pela diretoria antes do envio.", encoding="utf-8"
+    )
+    return raiz
 
 
 def test_dividir_preserva_secoes():
@@ -52,10 +60,10 @@ def test_dividir_texto_longo():
 
 def test_ingestao_e_busca(base, pasta):
     rel = ingerir_pasta(base, pasta)
-    assert len(rel.novos_ou_alterados) == 2 and not rel.erros
+    assert len(rel.novos_ou_alterados) == 3 and not rel.erros
     res = base.buscar("tarifas bancárias conta contábil", limite=3)
     assert res and res[0].titulo == "Conciliação bancária"
-    assert res[0].setor == "administrativo"
+    assert (res[0].cofre, res[0].setor, res[0].atribuicao) == ("administrativo", "financeiro", "conciliacao")
     # busca sem acento acha texto com acento (FTS remove diacríticos)
     assert base.buscar("conciliacao", limite=1)[0].titulo == "Conciliação bancária"
 
@@ -63,10 +71,10 @@ def test_ingestao_e_busca(base, pasta):
 def test_ingestao_incremental_e_remocao(base, pasta):
     ingerir_pasta(base, pasta)
     rel = ingerir_pasta(base, pasta)
-    assert len(rel.sem_mudanca) == 2 and not rel.novos_ou_alterados
-    (pasta / "administrativo" / "folha.txt").unlink()
+    assert len(rel.sem_mudanca) == 3 and not rel.novos_ou_alterados
+    (pasta / "administrativo" / "rh" / "folha.txt").unlink()
     rel = ingerir_pasta(base, pasta)
-    assert rel.removidos == ["administrativo/folha.txt"]
+    assert rel.removidos == ["administrativo/rh/folha.txt"]
     assert not base.buscar("folha de pagamento dia 25", setor="administrativo", limite=5) or all(
         r.titulo != "Folha de pagamento" for r in base.buscar("folha de pagamento dia 25")
     )
@@ -89,10 +97,13 @@ def test_ferramentas_mcp(base, pasta):
     ingerir_pasta(base, pasta)
     mcp = criar_servidor(Config(modelo_embeddings="hash"), base)
     nomes = {t.name for t in asyncio.run(mcp.list_tools())}
-    assert nomes == {"buscar_conhecimento", "ler_documento", "listar_documentos", "gravar_aprendizado"}
+    assert nomes == {
+        "estrutura_conhecimento", "buscar_conhecimento", "ler_documento", "listar_documentos", "gravar_aprendizado"
+    }
 
     _chamar(mcp, "gravar_aprendizado", {
         "titulo": "Tarifa do Santander em dezembro",
+        "setor": "financeiro",
         "conteudo": "Em dezembro o Santander cobra tarifa extra de pacote; lançar também na conta 4.1.2.",
         "fonte": "teste",
     })
@@ -111,7 +122,7 @@ def test_ferramentas_mcp(base, pasta):
 def test_gravar_aprendizado_valida(base):
     mcp = criar_servidor(Config(modelo_embeddings="hash"), base)
     with pytest.raises(Exception):
-        _chamar(mcp, "gravar_aprendizado", {"titulo": "x", "conteudo": "curto"})
+        _chamar(mcp, "gravar_aprendizado", {"titulo": "x", "conteudo": "curto", "setor": "financeiro"})
 
 
 def test_cabecalho_yaml(base, tmp_path):
@@ -127,4 +138,74 @@ def test_cabecalho_yaml(base, tmp_path):
     assert rel.novos_ou_alterados == ["outros/r.md"]
     doc = base.listar()[0]
     assert doc.titulo == "Contas a pagar diário" and doc.setor == "financeiro" and doc.tags == ["boleto", "pagamento"]
+    assert doc.cofre == "outros"  # pasta vira cofre quando o YAML não diz
     assert all("titulo:" not in r.texto for r in base.buscar("boletos Bradesco titulo setor", limite=5))
+
+
+def test_filtros_hierarquia_e_estrutura(base, pasta):
+    ingerir_pasta(base, pasta)
+    assert {r.cofre for r in base.buscar("proposta diretoria usina", limite=10)} >= {"comercial"}
+    assert all(r.cofre == "administrativo" for r in base.buscar("proposta diretoria", cofres=["administrativo"]))
+    assert base.buscar("folha", cofres=[]) == []
+    assert all(r.setor == "rh" for r in base.buscar("folha contabilidade", setor="rh"))
+    arvore = {c["cofre"]: c for c in base.estrutura()}
+    assert set(arvore) == {"administrativo", "comercial"}
+    assert arvore["administrativo"]["documentos"] == 2
+
+
+def test_tokens_e_permissao_por_cofre(base, pasta):
+    from foton.config import ler_tokens
+
+    tokens = ler_tokens("grok:t1:administrativo,admin:t2")
+    assert tokens["t1"].cofres == frozenset({"administrativo"}) and tokens["t2"].cofres is None
+    ingerir_pasta(base, pasta)
+    mcp = criar_servidor(Config(modelo_embeddings="hash", tokens=tokens), base)
+
+    class Ctx:  # simula o contexto de uma requisição HTTP com o token do bot
+        headers = {"authorization": "Bearer t1"}
+
+    # chama as funções diretamente com o contexto simulado
+    fn = {t.name: t.fn for t in mcp._tool_manager.list_tools()}
+    res = fn["buscar_conhecimento"](pergunta="proposta diretoria usina", limite=10, ctx=Ctx())
+    assert res and all(r["cofre"] == "administrativo" for r in res)
+    with pytest.raises(PermissionError):
+        fn["buscar_conhecimento"](pergunta="x", cofre="comercial", ctx=Ctx())
+    assert {c["cofre"] for c in fn["estrutura_conhecimento"](ctx=Ctx())} == {"administrativo"}
+    doc_comercial = base.listar(cofres=["comercial"])[0].id
+    with pytest.raises(ValueError):
+        fn["ler_documento"](documento_id=doc_comercial, ctx=Ctx())
+
+
+def test_limite_aprendizados_por_dia(base):
+    from foton.config import ler_tokens
+
+    tokens = ler_tokens("grok:t1")
+    mcp = criar_servidor(Config(modelo_embeddings="hash", tokens=tokens, aprendizados_por_dia=2), base)
+
+    class Ctx:
+        headers = {"authorization": "Bearer t1"}
+
+    fn = {t.name: t.fn for t in mcp._tool_manager.list_tools()}
+    args = dict(conteudo="Aprendizado de teste com tamanho suficiente.", setor="financeiro", ctx=Ctx())
+    fn["gravar_aprendizado"](titulo="primeiro", **args)
+    fn["gravar_aprendizado"](titulo="segundo", **args)
+    with pytest.raises(PermissionError):
+        fn["gravar_aprendizado"](titulo="terceiro", **args)
+
+
+def test_limite_de_taxa():
+    from foton.auth import LimiteDeTaxa
+
+    lim = LimiteDeTaxa(por_minuto=3)
+    assert [lim.consumir("a") for _ in range(3)] == [0, 0, 0]
+    assert lim.consumir("a") > 0
+    assert lim.consumir("b") == 0  # cada bot tem o seu balde
+
+
+def test_leituras_em_paralelo(base, pasta):
+    from concurrent.futures import ThreadPoolExecutor
+
+    ingerir_pasta(base, pasta)
+    with ThreadPoolExecutor(15) as ex:
+        res = list(ex.map(lambda i: len(base.buscar("conciliação bradesco", limite=3)), range(150)))
+    assert all(n > 0 for n in res)

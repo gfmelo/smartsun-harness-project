@@ -1,41 +1,81 @@
-"""Autenticação simples por token (Authorization: Bearer <token>).
+"""Autenticação por token (Authorization: Bearer <token>) e limite de uso por bot.
 
-SUPOSIÇÃO: cada bot recebe um token próprio, configurado em FOTON_TOKENS.
-Para uso por terceiros na internet, colocar atrás de HTTPS (Caddy, ver deploy/).
+SUPOSIÇÃO: cada bot recebe um token próprio, configurado em FOTON_TOKENS,
+com a lista de cofres que pode acessar. Para internet, colocar atrás de
+HTTPS (Caddy, ver deploy/).
 """
 
 from __future__ import annotations
 
 import hmac
+import threading
+import time
 
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from .config import Bot
+
 ROTAS_LIVRES = {"/saude"}
 
 
-def bot_do_token(cabecalho: str | None, tokens: dict[str, str]) -> str | None:
+def bot_do_token(cabecalho: str | None, tokens: dict[str, Bot]) -> Bot | None:
     if not cabecalho or not cabecalho.lower().startswith("bearer "):
         return None
     recebido = cabecalho[7:].strip()
-    for token, nome in tokens.items():
-        if hmac.compare_digest(recebido, token):
-            return nome
-    return None
+    achado = None
+    for token, bot in tokens.items():  # percorre todos: tempo constante
+        if hmac.compare_digest(recebido.encode(), token.encode()):
+            achado = bot
+    return achado
+
+
+class LimiteDeTaxa:
+    """Balde de fichas por bot: até `por_minuto` requisições, recarga contínua."""
+
+    def __init__(self, por_minuto: int):
+        self.capacidade = float(max(1, por_minuto))
+        self.taxa = self.capacidade / 60.0
+        self._baldes: dict[str, tuple[float, float]] = {}
+        self._lock = threading.Lock()
+
+    def consumir(self, chave: str) -> float:
+        """Devolve 0 se liberado, ou quantos segundos esperar."""
+        agora = time.monotonic()
+        with self._lock:
+            fichas, antes = self._baldes.get(chave, (self.capacidade, agora))
+            fichas = min(self.capacidade, fichas + (agora - antes) * self.taxa)
+            if fichas >= 1:
+                self._baldes[chave] = (fichas - 1, agora)
+                return 0.0
+            self._baldes[chave] = (fichas, agora)
+            return (1 - fichas) / self.taxa
 
 
 class AutenticacaoToken:
-    def __init__(self, app: ASGIApp, tokens: dict[str, str]):
+    def __init__(self, app: ASGIApp, tokens: dict[str, Bot], por_minuto: int = 120):
         self.app = app
         self.tokens = tokens
+        self.limite = LimiteDeTaxa(por_minuto)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or scope.get("path") in ROTAS_LIVRES:
             await self.app(scope, receive, send)
             return
         cabecalhos = {k.decode().lower(): v.decode() for k, v in scope.get("headers", [])}
-        if bot_do_token(cabecalhos.get("authorization"), self.tokens) is None:
-            resp = JSONResponse({"erro": "token ausente ou inválido"}, status_code=401)
+        bot = bot_do_token(cabecalhos.get("authorization"), self.tokens)
+        if bot is None:
+            await JSONResponse({"erro": "token ausente ou inválido"}, status_code=401)(scope, receive, send)
+            return
+        # Só POST conta (chamadas de ferramenta, initialize...). GET/DELETE são
+        # abertura e encerramento de sessão e não devem ser barrados.
+        espera = self.limite.consumir(bot.nome) if scope.get("method") == "POST" else 0.0
+        if espera > 0:
+            resp = JSONResponse(
+                {"erro": "limite de requisições por minuto atingido", "tentar_em_segundos": round(espera, 1)},
+                status_code=429,
+                headers={"Retry-After": str(int(espera) + 1)},
+            )
             await resp(scope, receive, send)
             return
         await self.app(scope, receive, send)
