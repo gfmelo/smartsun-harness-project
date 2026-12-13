@@ -17,8 +17,8 @@ Equipe ──rotinas──▶ conhecimento/ ──foton ingerir──▶ ┌─�
 
 O conhecimento é dividido em **cofres** (Administrativo agora; Comercial,
 Diretoria etc. depois). Dentro de cada cofre há **setores** e, dentro deles,
-**atribuições**. Paralelo com o Brainiac da Softcom: cofre = cofre,
-setor = squad, atribuição = produto.
+**atribuições**, que correspondem às funções das pessoas. Paralelo com o
+Brainiac da Softcom: cofre = cofre, setor = squad, atribuição = produto.
 
 ```
 administrativo                 <- cofre
