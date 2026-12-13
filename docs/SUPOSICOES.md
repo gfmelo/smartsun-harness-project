@@ -12,7 +12,7 @@ Cada item foi uma escolha feita sem confirmação. Marque o que mudar.
 4. **Hierarquia cofre > setor > atribuição** (paralelo Brainiac: cofre > squad > produto),
    lida das pastas `conhecimento/<cofre>/<setor>/<atribuição>/` ou do cabeçalho YAML.
    Ex.: administrativo > financeiro > contas-a-pagar. **Confirmado (13/dez):** Financeiro é um
-   setor do cofre Administrativo; as atribuições correspondem às funções das pessoas.
+   setor do cofre Administrativo, e as atribuições ficam ligadas ao setor.
 5. **Aprendizados dos bots** entram como `pendente`, já aparecem na busca (marcados)
    e uma pessoa aprova/rejeita pela linha de comando. Configurável.
 6. **Os bots não ingerem documentos nem aprovam aprendizados**: isso é só pela CLI.
