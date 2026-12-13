@@ -53,17 +53,14 @@ cp .env.example .env && chmod 600 .env
 
 Copie `estrutura.yaml` (arquivos do projeto) para `~/foton/dados/estrutura.yaml`.
 
-Gere um token para o bot de teste:
-
 ```bash
 docker compose build
-docker compose run --rm foton foton gerar-token
 ```
 
 No `.env` (`nano .env`):
 
 ```ini
-FOTON_TOKENS=teste:<TOKEN>:administrativo
+FOTON_TOKENS=
 FOTON_DOMINIO=
 FOTON_HOSTS_PERMITIDOS=
 FOTON_URL_PUBLICA=http://localhost:8000
@@ -108,19 +105,28 @@ ssh -L 8000:127.0.0.1:8000 <usuario>@<IP_DA_VM>
 Com o túnel aberto, acesse `http://localhost:8000` no navegador e entre com a
 sua conta. (Se você usa o navegador dentro da VM, não precisa de túnel.)
 
-## 6. Conectar um bot ou o Claude Code
+## 6. Conectar um bot ou o Claude Code (OAuth)
 
-Com o túnel aberto, qualquer cliente MCP do seu computador usa
-`http://localhost:8000/mcp` com o cabeçalho `Authorization: Bearer <TOKEN>`.
-Exemplo no Claude Code:
+Os bots entram com o login de uma pessoa (ver [OAUTH.md](OAUTH.md)). Cadastre o cliente:
 
 ```bash
-claude mcp add --transport http foton http://localhost:8000/mcp --header "Authorization: Bearer <TOKEN>"
+docker compose exec foton foton cliente criar foton-claude-code --nome "Claude Code" --redirect http://localhost:8767/callback
 ```
+
+No seu computador:
+
+```bash
+claude mcp add-json --scope user foton '{"type":"http","url":"http://localhost:8000/mcp","oauth":{"clientId":"foton-claude-code","callbackPort":8767}}'
+```
+
+Numa sessão nova do Claude Code: `/mcp` → `foton` → **Authenticate**. O navegador
+abre o Fóton; entre com a sua conta e clique em Permitir. Depois peça ao Claude
+para chamar a ferramenta `identidade`.
 
 ## 7. Medir a carga com o modelo real
 
-Gere 15 tokens (`carga0`...`carga14`), acrescente ao `FOTON_TOKENS`, rode
+O teste de carga usa tokens fixos (modo legado): gere 15 com `foton gerar-token`,
+coloque no `FOTON_TOKENS` como `carga0:<t0>:administrativo,...`, rode
 `docker compose up -d` e:
 
 ```bash
@@ -137,7 +143,9 @@ os aprendizados `[carga]` (`foton listar --origem aprendizado --status pendente`
 - [ ] login no portal com a sua conta; senha errada é recusada
 - [ ] mapa mostra Administrativo > Financeiro e Fiscal com as atribuições; Comercial e Diretoria "em breve"
 - [ ] busca no portal acha a rotina ingerida
-- [ ] bot com token lista as ferramentas, busca e grava um aprendizado
+- [ ] Claude Code entra por OAuth, `identidade` mostra o seu e-mail e escopo
+- [ ] bot grava aprendizado só na sua atribuição; em outra, recebe erro
+- [ ] revogar a conexão (`foton conexao revogar <id>`) derruba o bot
 - [ ] aprendizado aparece como pendente; `foton aprovar` muda o status
 - [ ] teste de carga com 15 bots: 0 erros, p95 anotado
 - [ ] `deploy/backup.sh` gera o arquivo em `~/backups-foton/`

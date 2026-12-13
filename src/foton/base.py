@@ -205,6 +205,74 @@ class Base:
                 CREATE INDEX IF NOT EXISTS sessoes_email ON sessoes(email);
                 """
             )
+            # v0.3: papéis, acesso por cofre/setor/atribuição, tokens de bot por usuário, auditoria.
+            cols_u = {r[1] for r in db.execute("PRAGMA table_info(usuarios)")}
+            if "papel" not in cols_u:
+                db.execute("ALTER TABLE usuarios ADD COLUMN papel TEXT NOT NULL DEFAULT 'membro'")
+            if "acesso" not in cols_u:
+                db.execute("ALTER TABLE usuarios ADD COLUMN acesso TEXT")
+                for r in db.execute("SELECT email, cofres FROM usuarios WHERE cofres IS NOT NULL").fetchall():
+                    db.execute(
+                        "UPDATE usuarios SET acesso=? WHERE email=?",
+                        (json.dumps([{"cofre": c} for c in json.loads(r["cofres"])]), r["email"]),
+                    )
+            if not db.execute("SELECT 1 FROM usuarios WHERE papel='admin'").fetchone():
+                # sem nenhum admin (banco antigo): o usuário mais antigo vira admin
+                db.execute(
+                    "UPDATE usuarios SET papel='admin' WHERE email=(SELECT email FROM usuarios ORDER BY criado_em LIMIT 1)"
+                )
+            db.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS oauth_clientes (
+                    client_id TEXT PRIMARY KEY,
+                    nome TEXT NOT NULL,
+                    redirect_uris TEXT NOT NULL,    -- JSON; o retorno precisa coincidir exatamente
+                    ativo INTEGER NOT NULL DEFAULT 1,
+                    criado_em TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS oauth_pedidos (   -- /authorize aguardando login e consentimento
+                    id TEXT PRIMARY KEY,
+                    client_id TEXT NOT NULL,
+                    params TEXT NOT NULL,           -- JSON: state, scopes, code_challenge, redirect_uri...
+                    expira_em TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS oauth_codigos (
+                    hash TEXT PRIMARY KEY,          -- sha256 do código
+                    client_id TEXT NOT NULL,
+                    email TEXT NOT NULL,
+                    dados TEXT NOT NULL,            -- JSON: scopes, code_challenge, redirect_uri, resource
+                    expira_em REAL NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS oauth_conexoes (  -- um consentimento = uma conexão (revogável)
+                    id INTEGER PRIMARY KEY,
+                    client_id TEXT NOT NULL,
+                    email TEXT NOT NULL REFERENCES usuarios(email) ON DELETE CASCADE,
+                    escopos TEXT NOT NULL,          -- JSON
+                    resource TEXT,
+                    criado_em TEXT NOT NULL,
+                    ultimo_uso TEXT,
+                    revogada_em TEXT
+                );
+                CREATE INDEX IF NOT EXISTS oauth_conexoes_email ON oauth_conexoes(email);
+                CREATE TABLE IF NOT EXISTS oauth_tokens (
+                    hash TEXT PRIMARY KEY,          -- sha256 do token (o valor não é guardado)
+                    tipo TEXT NOT NULL,             -- access | refresh
+                    conexao_id INTEGER NOT NULL REFERENCES oauth_conexoes(id) ON DELETE CASCADE,
+                    expira_em INTEGER,              -- epoch (s)
+                    revogado INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE INDEX IF NOT EXISTS oauth_tokens_conexao ON oauth_tokens(conexao_id);
+                CREATE TABLE IF NOT EXISTS auditoria (
+                    id INTEGER PRIMARY KEY,
+                    quando TEXT NOT NULL,
+                    ator TEXT NOT NULL,             -- e-mail, "cli" ou nome do bot
+                    acao TEXT NOT NULL,             -- ex.: token.criar, token.revogar, usuario.atualizar
+                    alvo TEXT,
+                    detalhes TEXT                   -- JSON
+                );
+                CREATE INDEX IF NOT EXISTS auditoria_quando ON auditoria(quando);
+                """
+            )
 
             modelo = self._meta("modelo")
             if modelo is not None and modelo != self.embedder.nome:
@@ -534,37 +602,350 @@ class Base:
         return (self._doc(r), r["conteudo"]) if r else None
 
     # ------------------------------------------------------- usuários (portal)
-    def salvar_usuario(self, email: str, nome: str, senha_hash: str, cofres: list[str] | None) -> None:
-        cofres_j = None if cofres is None else json.dumps(sorted({normalizar(c) for c in cofres if normalizar(c)}))
+    # ------------------------------------------------------------- usuários
+    @staticmethod
+    def normalizar_acesso(acesso) -> list[dict] | None:
+        """[{cofre, setor?, atribuicao?}] normalizado e sem repetição. None = todos os cofres.
+        Também aceita textos "cofre", "cofre/setor" ou "cofre/setor/atribuicao"."""
+        if acesso is None:
+            return None
+        saida: list[dict] = []
+        vistos = set()
+        for item in acesso:
+            if isinstance(item, str):
+                partes = (item.split("/") + [None, None])[:3]
+                item = {"cofre": partes[0], "setor": partes[1], "atribuicao": partes[2]}
+            if not isinstance(item, dict):
+                continue
+            c, st, at = normalizar(item.get("cofre")), normalizar(item.get("setor")), normalizar(item.get("atribuicao"))
+            if not c or (at and not st):
+                continue
+            chave = (c, st, at)
+            if chave in vistos:
+                continue
+            vistos.add(chave)
+            d = {"cofre": c}
+            if st:
+                d["setor"] = st
+            if at:
+                d["atribuicao"] = at
+            saida.append(d)
+        return saida
+
+    @staticmethod
+    def _usuario_dict(r: sqlite3.Row, com_senha: bool = False) -> dict:
+        acesso = None if r["acesso"] is None else json.loads(r["acesso"])
+        papel = r["papel"] or "membro"
+        if papel == "admin":
+            acesso = None
+        d = {
+            "email": r["email"],
+            "nome": r["nome"],
+            "papel": papel,
+            "acesso": acesso,
+            "cofres": None if acesso is None else sorted({a["cofre"] for a in acesso}),
+            "ativo": bool(r["ativo"]),
+            "criado_em": r["criado_em"],
+        }
+        if com_senha:
+            d["senha"] = r["senha"]
+        return d
+
+    def salvar_usuario(
+        self,
+        email: str,
+        nome: str,
+        senha_hash: str,
+        cofres: list[str] | None = None,
+        *,
+        acesso: list | None = None,
+        papel: str | None = None,
+    ) -> None:
+        """Cria ou atualiza (troca a senha e encerra as sessões). `acesso` vale mais que `cofres`.
+        papel None: o primeiro usuário sem restrição de acesso vira admin, os demais membro
+        (num usuário existente, mantém o papel)."""
+        email = email.strip().lower()
+        if acesso is None and cofres is not None:
+            acesso = [{"cofre": c} for c in cofres]
+        acesso_n = self.normalizar_acesso(acesso)
+        acesso_j = None if acesso_n is None else json.dumps(acesso_n, ensure_ascii=False)
+        cofres_j = None if acesso_n is None else json.dumps(sorted({a["cofre"] for a in acesso_n}))
+        if papel not in (None, "admin", "membro"):
+            raise ValueError("papel deve ser admin ou membro")
         with self._lock_escrita, self._escrita as db:
+            existe = db.execute("SELECT papel FROM usuarios WHERE email=?", (email,)).fetchone()
+            if papel is None:
+                if existe:
+                    papel = existe["papel"]
+                else:
+                    # o primeiro usuário vira admin, se não vier com acesso restrito
+                    tem = db.execute("SELECT 1 FROM usuarios LIMIT 1").fetchone()
+                    papel = "membro" if (tem or acesso_n is not None) else "admin"
             db.execute(
-                "INSERT INTO usuarios(email, nome, senha, cofres, ativo, criado_em) VALUES (?,?,?,?,1,?) "
+                "INSERT INTO usuarios(email, nome, senha, cofres, acesso, papel, ativo, criado_em) "
+                "VALUES (?,?,?,?,?,?,1,?) "
                 "ON CONFLICT(email) DO UPDATE SET nome=excluded.nome, senha=excluded.senha, "
-                "cofres=excluded.cofres, ativo=1",
-                (email.strip().lower(), nome.strip(), senha_hash, cofres_j, _agora()),
+                "cofres=excluded.cofres, acesso=excluded.acesso, papel=excluded.papel, ativo=1",
+                (email, nome.strip(), senha_hash, cofres_j, acesso_j, papel, _agora()),
             )
             # trocar a senha encerra as sessões abertas
-            db.execute("DELETE FROM sessoes WHERE email=?", (email.strip().lower(),))
+            db.execute("DELETE FROM sessoes WHERE email=?", (email,))
+
+    def atualizar_usuario(
+        self,
+        email: str,
+        *,
+        nome: str | None = None,
+        papel: str | None = None,
+        acesso: list | None | object = ...,
+        ativo: bool | None = None,
+        senha_hash: str | None = None,
+    ) -> bool:
+        """Muda só o que for passado. acesso=None libera todos os cofres; não passar mantém.
+        Desativar ou trocar a senha encerra as sessões. Tokens de bot herdam a mudança na hora."""
+        email = email.strip().lower()
+        sets, args = [], []
+        if nome is not None:
+            sets.append("nome=?"); args.append(nome.strip())
+        if papel is not None:
+            if papel not in ("admin", "membro"):
+                raise ValueError("papel deve ser admin ou membro")
+            sets.append("papel=?"); args.append(papel)
+        if acesso is not ...:
+            acesso_n = self.normalizar_acesso(acesso)  # type: ignore[arg-type]
+            sets.append("acesso=?")
+            args.append(None if acesso_n is None else json.dumps(acesso_n, ensure_ascii=False))
+            sets.append("cofres=?")
+            args.append(None if acesso_n is None else json.dumps(sorted({a["cofre"] for a in acesso_n})))
+        if ativo is not None:
+            sets.append("ativo=?"); args.append(1 if ativo else 0)
+        if senha_hash is not None:
+            sets.append("senha=?"); args.append(senha_hash)
+        if not sets:
+            return self.usuario(email) is not None
+        with self._lock_escrita, self._escrita as db:
+            if papel == "membro" or ativo is False:
+                # não deixa o sistema sem nenhum admin ativo
+                outros = db.execute(
+                    "SELECT COUNT(*) FROM usuarios WHERE papel='admin' AND ativo=1 AND email<>?", (email,)
+                ).fetchone()[0]
+                eh_admin = db.execute(
+                    "SELECT 1 FROM usuarios WHERE email=? AND papel='admin' AND ativo=1", (email,)
+                ).fetchone()
+                if eh_admin and outros == 0:
+                    raise ValueError("É preciso manter pelo menos um admin ativo")
+            cur = db.execute(f"UPDATE usuarios SET {', '.join(sets)} WHERE email=?", (*args, email))
+            if ativo is False or senha_hash is not None:
+                db.execute("DELETE FROM sessoes WHERE email=?", (email,))
+            return cur.rowcount > 0
 
     def usuario(self, email: str) -> dict | None:
         r = next(iter(self._ler("SELECT * FROM usuarios WHERE email=?", (email.strip().lower(),))), None)
-        if not r:
-            return None
-        return {"email": r["email"], "nome": r["nome"], "senha": r["senha"], "ativo": bool(r["ativo"]),
-                "cofres": None if r["cofres"] is None else json.loads(r["cofres"])}
+        return self._usuario_dict(r, com_senha=True) if r else None
 
     def usuarios(self) -> list[dict]:
-        return [
-            {"email": r["email"], "nome": r["nome"], "ativo": bool(r["ativo"]),
-             "cofres": None if r["cofres"] is None else json.loads(r["cofres"])}
-            for r in self._ler("SELECT email, nome, ativo, cofres FROM usuarios ORDER BY email")
-        ]
+        return [self._usuario_dict(r) for r in self._ler("SELECT * FROM usuarios ORDER BY email")]
 
     def desativar_usuario(self, email: str) -> bool:
+        return self.atualizar_usuario(email, ativo=False)
+
+    # ------------------------------------------------------------------ OAuth
+    # A lógica do protocolo fica em oauth.py; aqui só o armazenamento.
+
+    def salvar_oauth_cliente(self, client_id: str, nome: str, redirect_uris: list[str], ativo: bool = True) -> None:
+        client_id = client_id.strip()
+        if not re.fullmatch(r"[\w.\-]{3,80}", client_id):
+            raise ValueError("client_id: 3 a 80 letras, números, ponto, hífen ou _")
+        uris = [u.strip() for u in redirect_uris if u and u.strip()]
+        if not uris:
+            raise ValueError("Informe ao menos um redirect_uri")
+        for u in uris:
+            if not (u.startswith("https://") or u.startswith("http://localhost") or u.startswith("http://127.0.0.1")):
+                raise ValueError(f"redirect_uri deve ser HTTPS ou loopback: {u}")
         with self._lock_escrita, self._escrita as db:
-            cur = db.execute("UPDATE usuarios SET ativo=0 WHERE email=?", (email.strip().lower(),))
-            db.execute("DELETE FROM sessoes WHERE email=?", (email.strip().lower(),))
-            return cur.rowcount > 0
+            db.execute(
+                "INSERT INTO oauth_clientes(client_id, nome, redirect_uris, ativo, criado_em) VALUES (?,?,?,?,?) "
+                "ON CONFLICT(client_id) DO UPDATE SET nome=excluded.nome, redirect_uris=excluded.redirect_uris, "
+                "ativo=excluded.ativo",
+                (client_id, nome.strip() or client_id, json.dumps(uris), 1 if ativo else 0, _agora()),
+            )
+
+    def oauth_cliente(self, client_id: str) -> dict | None:
+        r = next(iter(self._ler("SELECT * FROM oauth_clientes WHERE client_id=?", (client_id,))), None)
+        return None if not r else {"client_id": r["client_id"], "nome": r["nome"],
+                                   "redirect_uris": json.loads(r["redirect_uris"]), "ativo": bool(r["ativo"]),
+                                   "criado_em": r["criado_em"]}
+
+    def oauth_clientes(self) -> list[dict]:
+        return [self.oauth_cliente(r["client_id"]) for r in self._ler("SELECT client_id FROM oauth_clientes ORDER BY client_id")]
+
+    def desativar_oauth_cliente(self, client_id: str) -> bool:
+        """Desativa o cliente e revoga todas as conexões dele."""
+        with self._lock_escrita, self._escrita as db:
+            ok = db.execute("UPDATE oauth_clientes SET ativo=0 WHERE client_id=?", (client_id,)).rowcount > 0
+            ids = [r[0] for r in db.execute(
+                "SELECT id FROM oauth_conexoes WHERE client_id=? AND revogada_em IS NULL", (client_id,))]
+        for i in ids:
+            self.revogar_conexao(i, ator="sistema")
+        return ok
+
+    def oauth_criar_pedido(self, client_id: str, params: dict, minutos: int = 10) -> str:
+        import secrets
+        from datetime import timedelta
+
+        pid = secrets.token_urlsafe(24)
+        expira = (datetime.now(timezone.utc) + timedelta(minutes=minutos)).isoformat(timespec="seconds")
+        with self._lock_escrita, self._escrita as db:
+            db.execute("DELETE FROM oauth_pedidos WHERE expira_em < ?", (_agora(),))
+            db.execute("INSERT INTO oauth_pedidos(id, client_id, params, expira_em) VALUES (?,?,?,?)",
+                       (pid, client_id, json.dumps(params), expira))
+        return pid
+
+    def oauth_pedido(self, pedido_id: str) -> dict | None:
+        """Pedido de autorização pendente, para a tela de consentimento."""
+        r = next(iter(self._ler(
+            "SELECT p.*, c.nome AS cliente_nome FROM oauth_pedidos p JOIN oauth_clientes c ON c.client_id=p.client_id "
+            "WHERE p.id=? AND p.expira_em > ? AND c.ativo=1", (pedido_id or "", _agora()))), None)
+        if not r:
+            return None
+        params = json.loads(r["params"])
+        return {"id": r["id"], "client_id": r["client_id"], "cliente_nome": r["cliente_nome"],
+                "escopos": params.get("scopes") or [], "redirect_uri": params["redirect_uri"],
+                "expira_em": r["expira_em"], "_params": params}
+
+    def oauth_decidir(self, pedido_id: str, email: str, aprovar: bool) -> str:
+        """Fecha o pedido. Devolve a URL de retorno ao cliente: com `code` se aprovado,
+        com `error=access_denied` se negado. Levanta ValueError se o pedido não vale mais."""
+        import secrets
+        import time
+
+        from mcp.server.auth.provider import construct_redirect_uri
+
+        pedido = self.oauth_pedido(pedido_id)
+        if not pedido:
+            raise ValueError("Pedido de autorização inexistente ou expirado")
+        params = pedido["_params"]
+        with self._lock_escrita, self._escrita as db:
+            db.execute("DELETE FROM oauth_pedidos WHERE id=?", (pedido_id,))
+        email = email.strip().lower()
+        u = self.usuario(email)
+        if not aprovar or not u or not u["ativo"]:
+            self.auditar(email, "oauth.negar", pedido["client_id"])
+            return construct_redirect_uri(params["redirect_uri"], error="access_denied", state=params.get("state"))
+        codigo = secrets.token_urlsafe(32)
+        dados = {k: params.get(k) for k in ("scopes", "code_challenge", "redirect_uri",
+                                            "redirect_uri_provided_explicitly", "resource")}
+        with self._lock_escrita, self._escrita as db:
+            db.execute("DELETE FROM oauth_codigos WHERE expira_em < ?", (time.time(),))
+            db.execute("INSERT INTO oauth_codigos(hash, client_id, email, dados, expira_em) VALUES (?,?,?,?,?)",
+                       (hash_texto(codigo), pedido["client_id"], email, json.dumps(dados), time.time() + 300))
+        self.auditar(email, "oauth.autorizar", pedido["client_id"], {"escopos": params.get("scopes")})
+        return construct_redirect_uri(params["redirect_uri"], code=codigo, state=params.get("state"))
+
+    def oauth_codigo(self, codigo: str, client_id: str) -> dict | None:
+        r = next(iter(self._ler("SELECT * FROM oauth_codigos WHERE hash=? AND client_id=?",
+                                (hash_texto(codigo), client_id))), None)
+        if not r:
+            return None
+        return {"code": codigo, "client_id": r["client_id"], "email": r["email"], "expira_em": r["expira_em"],
+                **json.loads(r["dados"])}
+
+    def oauth_consumir_codigo(self, codigo: str) -> bool:
+        """Uso único: apaga o código. False se já tinha sido usado."""
+        with self._lock_escrita, self._escrita as db:
+            return db.execute("DELETE FROM oauth_codigos WHERE hash=?", (hash_texto(codigo),)).rowcount > 0
+
+    def oauth_criar_conexao(self, client_id: str, email: str, escopos: list[str], resource: str | None) -> int:
+        with self._lock_escrita, self._escrita as db:
+            return db.execute(
+                "INSERT INTO oauth_conexoes(client_id, email, escopos, resource, criado_em) VALUES (?,?,?,?,?)",
+                (client_id, email, json.dumps(escopos), resource, _agora()),
+            ).lastrowid
+
+    def oauth_emitir(self, conexao_id: int, tipo: str, expira_em: int | None) -> str:
+        import secrets
+
+        valor = ("fta_" if tipo == "access" else "ftr_") + secrets.token_urlsafe(32)
+        with self._lock_escrita, self._escrita as db:
+            db.execute("INSERT INTO oauth_tokens(hash, tipo, conexao_id, expira_em) VALUES (?,?,?,?)",
+                       (hash_texto(valor), tipo, conexao_id, expira_em))
+        return valor
+
+    def oauth_token(self, valor: str, tipo: str) -> dict | None:
+        """Token válido (não revogado, não expirado, conexão ativa, usuário e cliente ativos)."""
+        import time
+
+        r = next(iter(self._ler(
+            "SELECT t.expira_em, c.id AS conexao_id, c.client_id, c.email, c.escopos, c.resource, c.ultimo_uso "
+            "FROM oauth_tokens t JOIN oauth_conexoes c ON c.id=t.conexao_id "
+            "JOIN usuarios u ON u.email=c.email JOIN oauth_clientes k ON k.client_id=c.client_id "
+            "WHERE t.hash=? AND t.tipo=? AND t.revogado=0 AND c.revogada_em IS NULL AND u.ativo=1 AND k.ativo=1",
+            (hash_texto(valor or ""), tipo))), None)
+        if not r or (r["expira_em"] is not None and r["expira_em"] <= time.time()):
+            return None
+        agora = _agora()
+        if tipo == "access" and (not r["ultimo_uso"] or r["ultimo_uso"][:16] != agora[:16]):
+            with self._lock_escrita, self._escrita as db:  # no máx. 1 gravação por minuto
+                db.execute("UPDATE oauth_conexoes SET ultimo_uso=? WHERE id=?", (agora, r["conexao_id"]))
+        return {"conexao_id": r["conexao_id"], "client_id": r["client_id"], "email": r["email"],
+                "escopos": json.loads(r["escopos"]), "resource": r["resource"], "expira_em": r["expira_em"]}
+
+    def oauth_revogar_token(self, valor: str) -> None:
+        with self._lock_escrita, self._escrita as db:
+            db.execute("UPDATE oauth_tokens SET revogado=1 WHERE hash=?", (hash_texto(valor),))
+
+    def conexoes(self, email: str | None = None) -> list[dict]:
+        import time
+
+        sql = ("SELECT c.*, k.nome AS cliente_nome, k.ativo AS cliente_ativo, "
+               "(SELECT MAX(expira_em) FROM oauth_tokens t WHERE t.conexao_id=c.id AND t.tipo='refresh' "
+               " AND t.revogado=0) AS refresh_expira "
+               "FROM oauth_conexoes c JOIN oauth_clientes k ON k.client_id=c.client_id")
+        args: list = []
+        if email:
+            sql += " WHERE c.email=?"
+            args.append(email.strip().lower())
+        saida = []
+        for r in self._ler(sql + " ORDER BY c.id DESC", args):
+            exp = r["refresh_expira"]
+            ativo = (r["revogada_em"] is None and bool(r["cliente_ativo"]) and exp is not None and exp > time.time())
+            saida.append({
+                "id": r["id"], "email": r["email"], "client_id": r["client_id"], "cliente_nome": r["cliente_nome"],
+                "escopos": json.loads(r["escopos"]), "criado_em": r["criado_em"], "ultimo_uso": r["ultimo_uso"],
+                "expira_em": datetime.fromtimestamp(exp, timezone.utc).isoformat(timespec="seconds") if exp else None,
+                "revogada_em": r["revogada_em"], "ativo": ativo,
+            })
+        return saida
+
+    def revogar_conexao(self, conexao_id: int, email: str | None = None, ator: str | None = None) -> bool:
+        """Revoga a conexão (refresh e access). Com `email`, só se a conexão for dessa pessoa."""
+        sql = "UPDATE oauth_conexoes SET revogada_em=? WHERE id=? AND revogada_em IS NULL"
+        args: list = [_agora(), conexao_id]
+        if email:
+            sql += " AND email=?"
+            args.append(email.strip().lower())
+        with self._lock_escrita, self._escrita as db:
+            ok = db.execute(sql, args).rowcount > 0
+            if ok:
+                db.execute("UPDATE oauth_tokens SET revogado=1 WHERE conexao_id=?", (conexao_id,))
+        if ok:
+            self.auditar(ator or email or "cli", "conexao.revogar", f"conexao:{conexao_id}")
+        return ok
+
+    # -------------------------------------------------------------- auditoria
+    def auditar(self, ator: str, acao: str, alvo: str | None = None, detalhes: dict | None = None) -> None:
+        with self._lock_escrita, self._escrita as db:
+            db.execute(
+                "INSERT INTO auditoria(quando, ator, acao, alvo, detalhes) VALUES (?,?,?,?,?)",
+                (_agora(), ator, acao, alvo, json.dumps(detalhes, ensure_ascii=False) if detalhes else None),
+            )
+
+    def auditoria(self, limite: int = 200) -> list[dict]:
+        return [
+            {"id": r["id"], "quando": r["quando"], "ator": r["ator"], "acao": r["acao"], "alvo": r["alvo"],
+             "detalhes": json.loads(r["detalhes"]) if r["detalhes"] else None}
+            for r in self._ler("SELECT * FROM auditoria ORDER BY id DESC LIMIT ?", (max(1, min(limite, 1000)),))
+        ]
 
     def criar_sessao(self, sessao_hash: str, email: str, expira_em: str) -> None:
         with self._lock_escrita, self._escrita as db:
@@ -576,14 +957,11 @@ class Base:
 
     def sessao(self, sessao_hash: str) -> dict | None:
         r = next(iter(self._ler(
-            "SELECT u.email, u.nome, u.cofres FROM sessoes s JOIN usuarios u ON u.email=s.email "
+            "SELECT u.* FROM sessoes s JOIN usuarios u ON u.email=s.email "
             "WHERE s.id=? AND s.expira_em > ? AND u.ativo=1",
             (sessao_hash, _agora()),
         )), None)
-        if not r:
-            return None
-        return {"email": r["email"], "nome": r["nome"],
-                "cofres": None if r["cofres"] is None else json.loads(r["cofres"])}
+        return self._usuario_dict(r) if r else None
 
     def encerrar_sessao(self, sessao_hash: str) -> None:
         with self._lock_escrita, self._escrita as db:

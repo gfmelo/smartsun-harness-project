@@ -98,7 +98,8 @@ def test_ferramentas_mcp(base, pasta):
     mcp = criar_servidor(Config(modelo_embeddings="hash"), base)
     nomes = {t.name for t in asyncio.run(mcp.list_tools())}
     assert nomes == {
-        "estrutura_conhecimento", "buscar_conhecimento", "ler_documento", "listar_documentos", "gravar_aprendizado"
+        "identidade", "estrutura_conhecimento", "buscar_conhecimento", "ler_documento", "listar_documentos",
+        "gravar_aprendizado",
     }
 
     _chamar(mcp, "gravar_aprendizado", {

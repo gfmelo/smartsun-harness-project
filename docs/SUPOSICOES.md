@@ -6,9 +6,10 @@ Cada item foi uma escolha feita sem confirmação. Marque o que mudar.
    Sem banco externo (Postgres/Qdrant) para simplificar a operação na VPS.
 2. **Embeddings locais em CPU** (fastembed, modelo multilingual MiniLM, 384 dimensões).
    Nada sai da VPS. Alternativa: API paga (OpenAI, Voyage) com qualidade maior.
-3. **Transporte Streamable HTTP** em `/mcp`, com um token fixo por bot, que define
-   os cofres que ele acessa. Sem OAuth nesta versão (o Brainiac usa OAuth com login
-   individual; dá para evoluir para isso quando houver pessoas, não só bots, conectando). Para internet, HTTPS via Caddy com domínio próprio.
+3. **Transporte Streamable HTTP** em `/mcp` com **OAuth** (decidido pelo Glaucio em 13/dez):
+   o bot entra com o login de uma pessoa, lê os cofres dela e grava só nas atribuições
+   dela. Access de 10 min, refresh de 30 dias com rotação, clientes cadastrados pelo admin.
+   Tokens fixos do `.env` ficam só como modo legado. Ver [OAUTH.md](OAUTH.md). Para internet, HTTPS via Caddy com domínio próprio.
 4. **Hierarquia cofre > setor > atribuição** (paralelo Brainiac: cofre > squad > produto),
    lida das pastas `conhecimento/<cofre>/<setor>/<atribuição>/` ou do cabeçalho YAML.
    Ex.: administrativo > financeiro > contas-a-pagar. **Confirmado (13/dez):** Financeiro é um
@@ -26,3 +27,7 @@ Cada item foi uma escolha feita sem confirmação. Marque o que mudar.
 10. **Limites por bot:** 120 requisições/minuto e 50 aprendizados/dia.
 11. **Mais de 15 bots:** um único processo atende; o gargalo esperado é o cálculo de
     embeddings na CPU, não o SQLite. Medir na VPS com `scripts/teste_carga.py`.
+12. **Papéis:** admin (gerencia usuários e vê tudo) e membro. O primeiro usuário sem
+    restrição vira admin; o sistema não deixa ficar sem admin ativo.
+13. **Refresh de 30 dias** para bots que rodam sem parar (o Brainiac limita a 8 h).
+    Ajustável em `FOTON_OAUTH_REFRESH_DIAS`.
