@@ -295,3 +295,80 @@ def test_oauth_so_com_bot_vinculado(ambiente):
     assert eu["bot"] == "bot:assistente-cp" and eu["dono"] == "ana@exemplo.com"
     lista = {d["titulo"] for d in _conteudo(_ferramenta(cliente, "/mcp", "listar_documentos", {}, token=tok))}
     assert lista == {"Contas a pagar diário"}
+
+
+# ------------------------------------------------------------- credenciais (v0.6)
+CRED = {"nome": "Omie - chave do app", "descricao": "Lê contas a pagar", "onde_obter": "Omie > Configurações > API",
+        "escopo_minimo": "somente leitura", "obrigatoria": True}
+
+
+def test_detector_de_segredos():
+    from foton.segredos import detectar_segredo
+
+    for ruim in ["senha: Omie2024!x", "password = abc12345XYZ", "use sk-abcdefghijklmnopqrstuv1234", "xai-ABCDEFGHIJKLMNOPQRSTUVW",
+                 "ghp_abcdefghijklmnopqrstuvwxyz1234", "Authorization: Bearer abcdefghijklmnopqrstuvwxyz",
+                 "eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.SflKxwRJSMeKKF2QT4", "postgres://user:s3nha@host/db",
+                 "-----BEGIN RSA PRIVATE KEY-----", "o token é a1b2c3d4e5f6", "AKIAABCDEFGHIJKLMNOP"]:
+        assert detectar_segredo(ruim), ruim
+    for ok in ["Senha do Omie", "Peça a senha à pessoa e guarde no cofre", "Onde obter: Omie > Configurações > API",
+               "token de acesso do GrokBot (escopo leitura)", "A senha deve ter 12 caracteres", None, ""]:
+        assert detectar_segredo(ok) is None, ok
+
+
+def test_credenciais_na_definicao():
+    d = validar_definicao({"instrucoes": "x", "credenciais": [CRED, {"nome": "Chave do banco"}]})
+    assert d["credenciais"][0] == CRED
+    assert d["credenciais"][1]["obrigatoria"] is True and d["credenciais"][1]["onde_obter"] == ""
+    assert validar_definicao({"instrucoes": "x"})["credenciais"] == []
+    for invalida in [[CRED | {"valor": "abc"}], [CRED, CRED], [{"descricao": "sem nome"}], "texto",
+                     [CRED | {"descricao": "senha: Omie2024!x"}], [CRED | {"obrigatoria": "sim"}]]:
+        with pytest.raises(ValueError):
+            validar_definicao({"instrucoes": "x", "credenciais": invalida})
+
+
+def test_credenciais_no_manifesto_pacote_e_mcp(ambiente):
+    cliente, base, _ = ambiente
+    _entrar(cliente)
+    bot = _criar_bot(cliente, definicao=DEF | {"observacoes": "Responda objetivo.",
+                                                "credenciais": [CRED, {"nome": "Bradesco token", "obrigatoria": False}]})
+    caminho = _caminho(bot["url"])
+    m = cliente.get(caminho).json()
+    assert [c["nome"] for c in m["credenciais_necessarias"]] == ["Omie - chave do app", "Bradesco token"]
+    assert "cofre" in m["regra_credenciais"] and "Nunca repita o valor" in m["regra_credenciais"]
+    agents = next(a for a in cliente.get(caminho + "/pacote").json()["arquivos"] if a["caminho"] == "AGENTS.md")["conteudo"]
+    assert "## Observações para o bot" in agents and "Responda objetivo." in agents
+    assert agents.index("Regra de ouro") < agents.index("## Observações para o bot")
+    assert "## Credenciais necessárias" in agents and "Omie - chave do app" in agents and "opcional" in agents
+    eu = _conteudo(_ferramenta(cliente, caminho + "/mcp", "meu_bot", {}))
+    assert eu["credenciais_necessarias"][0]["escopo_minimo"] == "somente leitura" and eu["regra_credenciais"]
+    # bot sem credenciais (versão antiga) continua válido
+    sem = _criar_bot(cliente, nome="Sem creds", definicao=DEF)
+    assert cliente.get(_caminho(sem["url"])).json()["credenciais_necessarias"] == []
+
+
+def test_fóton_recusa_segredos_em_tudo(ambiente, tmp_path):
+    cliente, base, _ = ambiente
+    _entrar(cliente)
+    url = _criar_bot(cliente)["url"]
+    mcp = _caminho(url) + "/mcp"
+    # aprendizado
+    r = _ferramenta(cliente, mcp, "gravar_aprendizado", {"titulo": "Acesso", "setor": "financeiro", "atribuicao": "contas-a-pagar",
+                                                         "conteudo": "Para entrar no Omie use a senha: Omie2024!x sempre."})
+    assert r.get("isError")
+    # proposta
+    r = _ferramenta(cliente, mcp, "propor_melhoria_bot", {"titulo": "Chave", "descricao": "Guardar sk-abcdefghijklmnopqrstuv1234 no bot"})
+    assert r.get("isError")
+    # definição pelo portal
+    r = cliente.post(f"/api/v1/bots/{_criar_bot(cliente, nome='Outro')['id']}/definicao",
+                     json={"definicao": DEF | {"instrucoes": "token = a1b2c3d4e5f6g7"}})
+    assert r.status_code == 400
+    # ingestão de documento
+    from foton.ingestao import ingerir_pasta
+
+    pasta = tmp_path / "conhecimento" / "administrativo" / "financeiro"
+    pasta.mkdir(parents=True)
+    (pasta / "bom.md").write_text("# Bom\n\nRotina sem segredo nenhum, só passos.", encoding="utf-8")
+    (pasta / "ruim.md").write_text("# Ruim\n\nlogin do Omie, senha: Omie2024!x", encoding="utf-8")
+    rel = ingerir_pasta(base, tmp_path / "conhecimento")
+    assert "administrativo/financeiro/ruim.md" in rel.erros and "segredo" in rel.erros["administrativo/financeiro/ruim.md"]
+    assert "administrativo/financeiro/bom.md" in rel.novos_ou_alterados

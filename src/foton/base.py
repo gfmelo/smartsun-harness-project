@@ -32,6 +32,7 @@ from typing import Iterable, Sequence
 
 import sqlite_vec
 
+from . import segredos
 from .base_bots import BotsMixin
 from .embeddings import Embedder
 from .trechos import Trecho
@@ -372,7 +373,13 @@ class Base(BotsMixin):
         autor: str | None = None,
         tags: list[str] | None = None,
     ) -> tuple[int, bool]:
-        """Insere ou atualiza um documento. Devolve (id, mudou)."""
+        """Insere ou atualiza um documento. Devolve (id, mudou).
+
+        Recusa texto com cara de credencial (v0.6): o Fóton nunca guarda segredos."""
+        segredos.exigir_sem_segredo(titulo, "título")
+        segredos.exigir_sem_segredo(conteudo, "conteúdo")
+        for t in tags or []:
+            segredos.exigir_sem_segredo(str(t), "tags")
         rotulos = [("cofre", cofre), ("setor", setor), ("atribuicao", atribuicao)]
         cofre = normalizar(cofre) or COFRE_PADRAO
         setor, atribuicao = normalizar(setor), normalizar(atribuicao)

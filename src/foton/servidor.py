@@ -53,7 +53,7 @@ novo e útil (uma exceção, um atalho, uma correção), registre com
 gravar_aprendizado.
 """
 
-INSTRUCOES = INSTRUCOES + "\n" + catalogo.REGRA_DE_OURO + "\n"
+INSTRUCOES = INSTRUCOES + "\n" + catalogo.REGRA_DE_OURO + "\n\n" + catalogo.REGRA_CREDENCIAIS + "\n"
 
 
 def _slug(texto: str) -> str:
@@ -292,6 +292,8 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
             cofre: cofre de destino. Padrão: "administrativo".
             tags: palavras-chave opcionais.
             fonte: de onde veio (ex.: "conversa com Fulano em 12/12", "erro no Omie"). Opcional.
+
+        Nunca inclua senhas, tokens ou chaves: o texto com cara de credencial é recusado.
         """
         bot = _bot(ctx)
         if bot.escopos is not None and ESCOPO_PROPOR not in bot.escopos:
@@ -356,12 +358,15 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
         bot = _bot(ctx)
         c = _cadastro(bot)
         versao = base.bot_versao(c["id"])
+        definicao = {**catalogo.DEFINICAO_INICIAL, **(versao["definicao"] if versao else {})}
         return {
             "bot": {k: c[k] for k in ("chave", "nome", "descricao", "tipo", "cliente")},
             "versao": c["versao"],
             "papel_da_pessoa": catalogo.papel_da_pessoa(base, bot.dono),
             "regra_de_ouro": catalogo.REGRA_DE_OURO,
-            "definicao": versao["definicao"] if versao else catalogo.DEFINICAO_INICIAL,
+            "regra_credenciais": catalogo.REGRA_CREDENCIAIS,
+            "credenciais_necessarias": definicao["credenciais"],
+            "definicao": definicao,
             "consumo": c["consumo"],
             "gravacao": c["gravacao"],
             "documentos": catalogo.documentos_do_bot(base, c, bot),

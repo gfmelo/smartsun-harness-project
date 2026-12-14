@@ -39,6 +39,7 @@ tags: [glossario]
 | **Modo legado** | Token fixo em `FOTON_TOKENS`, para bots sem OAuth (desde a v0.5 só com `FOTON_MCP_ACESSO=aberto`) |
 | **Bot cadastrado** | Bot registrado no portal, com URL própria, consumo escolhido e definição versionada ([Catálogo de bots](catalogo-de-bots.md)) |
 | **URL do bot** | `/b/<token>`: endereço secreto que o bot usa para baixar o manifesto, enviar propostas e falar com o MCP |
+| **Credenciais necessárias** | Lista (sem valores) do que o bot precisa para operar; o valor fica no cofre do cliente |
 | **Regra de ouro** | Toda memória do bot vem do Fóton; o bot não grava memória local e orienta a subir no portal |
 | **Portal** | Interface web das pessoas (mapa, skills, agentes, docs, administração) |
 | **Brainiac** | Base de conhecimento da Softcom usada como referência de estrutura e de login |

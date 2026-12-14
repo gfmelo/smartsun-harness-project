@@ -816,6 +816,7 @@ def criar_portal(config: Config, base: Base) -> Starlette:
             "propostas": props,
             "documentos": docs,
             "regra_de_ouro": catalogo.REGRA_DE_OURO,
+            "regra_credenciais": catalogo.REGRA_CREDENCIAIS,
         })
 
     async def bots_editar(req: Request, usuario: dict):

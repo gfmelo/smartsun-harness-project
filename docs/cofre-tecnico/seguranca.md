@@ -41,6 +41,7 @@ tags: [seguranca, oauth, sessao, segredos]
 | MCP só para bots (v0.5) | `FOTON_MCP_ACESSO=bots` (padrão): só entra token da URL do bot ou OAuth de aplicativo vinculado a um bot ativo; o bot lê só os nós do cadastro, dentro do acesso atual do dono |
 | URL do bot | token `ftb_` de 256 bits; o banco guarda só o sha256; aparece uma vez; troca e revogação na hora; dono desativado, bot pausado ou arquivado = bot parado; o log de acesso do uvicorn esconde `/b/ftb_...` (`cli.EsconderTokenDoBot`); limite por IP |
 | Definição do bot | `catalogo.validar_definicao` recusa campos desconhecidos e valores com cara de segredo |
+| Credenciais (v0.6) | o Fóton só declara quais credenciais o bot precisa, sem campo de valor; `segredos.exigir_sem_segredo` recusa valores com cara de segredo em definição, propostas, aprendizados e documentos ingeridos (heurística); o valor fica no cofre do cliente ([ADR 0011](decisoes/0011-credenciais-ficam-no-cofre-do-cliente.md)) |
 | Propostas de bot | até 20 pendentes e 50 por dia por bot; aprovação do admin; auto-aprovação só para bot `admin` de dono admin, só da definição do bot, com auditoria `ator=automatico` |
 
 ## Riscos conhecidos

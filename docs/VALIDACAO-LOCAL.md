@@ -74,7 +74,7 @@ docker compose down                         # derruba a versão antiga (os dados
 docker compose up -d --build                # Fóton + Caddy
 docker compose ps                           # foton (healthy) e caddy (running)
 docker compose exec foton foton diagnostico # sem linhas ATENÇÃO
-curl -s http://127.0.0.1:8000/saude         # {"ok":true,"versao":"0.5.0"}
+curl -s http://127.0.0.1:8000/saude         # {"ok":true,"versao":"0.6.0"}
 curl -sk https://localhost/saude            # mesma resposta, agora pelo Caddy
 ```
 

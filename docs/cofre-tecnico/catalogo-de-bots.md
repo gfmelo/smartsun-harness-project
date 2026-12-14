@@ -3,7 +3,7 @@ id: catalogo-de-bots
 titulo: Catálogo de bots (URL do bot, manifesto, propostas)
 tipo: referencia
 status: publicado
-versao_foton: "0.5"
+versao_foton: "0.6"
 atualizado_em: "2026-12-14"
 fontes: [src/foton/catalogo.py, src/foton/base_bots.py, src/foton/api_bots.py, src/foton/portal.py, src/foton/oauth.py, src/foton/servidor.py, src/foton/portal_web/app.js]
 relacionados: [acesso-e-permissoes, ferramentas-mcp, modelo-de-dados, portal-web, seguranca]
@@ -68,6 +68,33 @@ casos registra com `avisar_memoria_local` (auditoria `bot.memoria_local`).
 o cliente. [SUPOSIÇÃO] `papel_da_pessoa` é o da conta por trás da conexão; num bot usado por várias
 pessoas, o bot não sabe quem está digitando.
 
+## Credenciais necessárias (v0.6)
+
+Decisão do Glaucio (14/dez): o Fóton **não tem cofre de credenciais**. A definição do bot ganha a lista
+`credenciais` (nome, descricao, onde_obter, escopo_minimo, obrigatoria), **sem campo de valor**
+(`catalogo.validar_credenciais`; até 30 itens, nomes únicos). A lista vai no manifesto
+(`credenciais_necessarias`), no `AGENTS.md` ("Credenciais necessárias"), em `meu_bot` e no portal
+(editor na tela de instruções e quadro no detalhe do bot). `REGRA_CREDENCIAIS` manda o bot, antes de
+operar: pedir à pessoa cada credencial que falte; guardar só no cofre de segredos do cliente (OpenBot ou
+GrokBot), em cada máquina; nunca repetir o valor no chat, nunca gravar em memória ou arquivo comum e
+nunca enviar ao Fóton. Obrigatória faltando: não opera a tarefa que depende dela.
+
+Defesa no servidor (`segredos.py`): `exigir_sem_segredo` recusa texto com chave privada, chaves de API
+(`sk-`, `xai-`, `ghp_`, `AKIA`...), token `ftb_`, Bearer, JWT, endereço com `usuário:senha@` e atribuições
+do tipo `senha: valor`. Vale para a definição do bot (instruções, regras, skills, credenciais), propostas,
+`gravar_aprendizado` e ingestão de documentos (`Base.salvar_documento`; o arquivo vira erro no relatório).
+**Limite:** é heurística; não pega uma senha escrita no meio de uma frase. O Fóton também só instrui: se o
+cliente não tiver cofre de segredos, o bot não tem onde guardar. [SUPOSIÇÃO] o cofre de cada cliente.
+
+## Tela de cadastro (v0.6)
+
+Layout aprovado pelo Glaucio, em quatro seções: 1 Identificação (nome, serviço OpenBot ou GrokBot, tipo
+comum ou admin), 2 O que consome da memória do Fóton (seletor de nós com busca), 3 Credenciais
+necessárias (nome, descrição, obrigatória ou opcional; sem campo de valor) e 4 Observações para o bot
+(texto livre em `definicao.observacoes`, mostrado no `AGENTS.md` depois da regra de ouro, que é fixa e
+não editável). Botões "Cadastrar e gerar URL" e "Cancelar". Na edição de um bot existente, credenciais e
+observações mudam em "Editar instruções" (publicação ou proposta, como o resto da definição).
+
 ## Adaptadores por cliente
 
 `catalogo.RENDERIZADORES`. [SUPOSIÇÃO] OpenBot e GrokBot recebem o mesmo pacote genérico: `AGENTS.md`
@@ -77,6 +104,7 @@ Trocar o formato de um cliente é mexer só nesse dicionário.
 
 ## Lacunas
 
+- Como cada cliente guarda segredos (cofre do OpenBot e do GrokBot) e se o bot consegue pedi-los à pessoa: a confirmar.
 - Formatos reais do OpenBot e do GrokBot (onde ficam instruções, skills e MCP; se recarregam sozinhos).
 - Não há atualizador do lado do cliente: o cliente precisa saber ler a URL, ou um script `foton-sync`.
 - O limite de requisições da URL é por IP e em memória (como o resto do Fóton).

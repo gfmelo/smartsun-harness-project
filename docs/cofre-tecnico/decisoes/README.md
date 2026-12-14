@@ -26,5 +26,6 @@ Uma decisão por arquivo, numerada. Decisão que mudar não é apagada: o ADR an
 | [0008](0008-validacao-local-antes-da-vps.md) | Validar na WSL antes da VPS HostGator (WSL como cópia da VPS desde a v0.4) | aceita |
 | [0009](0009-registro-com-aprovacao-do-admin.md) | Registro de aplicativos com aprovação do admin | aceita |
 | [0010](0010-catalogo-de-bots-e-mcp-so-para-bots.md) | Catálogo de bots no Fóton e MCP só para bots cadastrados | aceita |
+| [0011](0011-credenciais-ficam-no-cofre-do-cliente.md) | Credenciais ficam no cofre do cliente; o Fóton só declara | aceita |
 
 Para registrar uma decisão nova, copie um ADR existente, use o próximo número e adicione a linha acima.

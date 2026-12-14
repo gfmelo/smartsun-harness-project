@@ -3,7 +3,7 @@ id: historico-de-versoes
 titulo: Histórico de versões
 tipo: referencia
 status: publicado
-versao_foton: "0.4"
+versao_foton: "0.6"
 atualizado_em: "2026-12-13"
 fontes: [pyproject.toml, src/foton/__init__.py]
 relacionados: [indice, lacunas-e-pendencias]
@@ -14,6 +14,14 @@ tags: [versoes, changelog]
 
 Versões lógicas do projeto. Desde a v0.4 o número do pacote (`pyproject.toml` e `__init__.py`)
 acompanha a versão lógica.
+
+## v0.6.0 (14/dez/2026): credenciais necessárias
+
+- Seção "Credenciais necessárias" na definição do bot (sem valor), no manifesto, no `AGENTS.md`, em
+  `meu_bot` e no portal, com a regra: pedir antes de operar e guardar só no cofre do cliente.
+- `segredos.py`: o servidor recusa texto com cara de segredo em definição, propostas, aprendizados e
+  documentos ingeridos. Sem mudança de esquema do banco. [ADR 0011](decisoes/0011-credenciais-ficam-no-cofre-do-cliente.md).
+- Não aplicada na VPS KingHost (continua na v0.5.0).
 
 ## v0.5.0 (em desenvolvimento, 14/dez/2026): catálogo de bots
 

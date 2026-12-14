@@ -21,6 +21,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
+from . import segredos
 from .base import STATUS_APROVADO, STATUS_PENDENTE, normalizar
 from .base_bots import hash_json
 from .config import Bot
@@ -48,6 +49,22 @@ REGRA_DE_OURO = (
     "Até a aprovação, siga a versão publicada no Fóton."
 )
 
+# Credenciais (Glaucio, 14/dez/2026): o Fóton só DECLARA o que o bot precisa. O valor é pedido à
+# pessoa pelo cliente (OpenBot/GrokBot) e fica no cofre do cliente, em cada máquina. Como na regra
+# de ouro, o Fóton só consegue instruir; o formato do cofre de cada cliente é SUPOSIÇÃO.
+REGRA_CREDENCIAIS = (
+    "Credenciais necessárias: antes de começar a operar, confira a lista de credenciais necessárias deste bot "
+    "(manifesto, AGENTS.md ou meu_bot). Para cada uma que ainda não esteja no cofre de segredos do seu cliente, "
+    "peça à pessoa que a informe, dizendo para que serve, onde obter e o escopo mínimo recomendado. "
+    "Guarde somente no cofre de segredos do próprio cliente (OpenBot ou GrokBot), nesta máquina. "
+    "Nunca repita o valor no chat, nunca o grave em memória ou em arquivo comum e nunca o envie ao Fóton "
+    "(nem em aprendizado, proposta ou documento): o Fóton só sabe o nome e a finalidade. "
+    "Se uma credencial obrigatória faltar, não opere as tarefas que dependem dela; as opcionais podem esperar."
+)
+
+MAX_CREDENCIAIS = 30
+CAMPOS_CREDENCIAL = {"nome", "descricao", "onde_obter", "escopo_minimo", "obrigatoria"}
+
 _CHAVES_PROIBIDAS = re.compile(r"(?i)(token|senha|password|passwd|secret|segredo|api[_-]?key|apikey|credencia)")
 _VALORES_PROIBIDOS = re.compile(
     r"(?i)(\bsk-[a-z0-9_-]{16,}|\bxai-[a-z0-9_-]{16,}|\bgh[pousr]_[a-z0-9]{20,}|\bftb_[\w-]{20,}"
@@ -68,14 +85,40 @@ def _texto(v, campo: str, maximo: int, obrigatorio: bool = False) -> str:
         raise ValueError(f"{campo}: no máximo {maximo} caracteres")
     if _VALORES_PROIBIDOS.search(v):
         raise ValueError(f"{campo}: parece conter um segredo (token, chave ou senha). Credenciais ficam no cliente, nunca no Fóton")
+    segredos.exigir_sem_segredo(v, campo)
     return v
+
+
+def validar_credenciais(lista: Any) -> list[dict]:
+    """Credenciais NECESSÁRIAS ao bot: só metadados. Não existe campo de valor (v0.6)."""
+    if lista is None:
+        return []
+    if not isinstance(lista, list) or len(lista) > MAX_CREDENCIAIS:
+        raise ValueError(f"credenciais: lista de até {MAX_CREDENCIAIS} itens")
+    vistos, saida = set(), []
+    for c in lista:
+        if not isinstance(c, dict) or set(c) - CAMPOS_CREDENCIAL:
+            raise ValueError("cada credencial tem nome, descricao, onde_obter, escopo_minimo e obrigatoria (nunca o valor)")
+        nome = _texto(c.get("nome"), "credenciais.nome", 80, obrigatorio=True)
+        chave = normalizar(nome)
+        if not chave or chave in vistos:
+            raise ValueError(f"credencial com nome inválido ou repetido: {nome}")
+        vistos.add(chave)
+        obrig = c.get("obrigatoria", True)
+        if not isinstance(obrig, bool):
+            raise ValueError("credenciais.obrigatoria: verdadeiro ou falso")
+        saida.append({"nome": nome, "descricao": _texto(c.get("descricao"), "credenciais.descricao", 500),
+                      "onde_obter": _texto(c.get("onde_obter"), "credenciais.onde_obter", 500),
+                      "escopo_minimo": _texto(c.get("escopo_minimo"), "credenciais.escopo_minimo", 300),
+                      "obrigatoria": obrig})
+    return saida
 
 
 def validar_definicao(d: Any) -> dict:
     """Valida e normaliza a definição neutra. Recusa campos desconhecidos e segredos."""
     if not isinstance(d, dict):
         raise ValueError("a definição precisa ser um objeto JSON")
-    conhecidos = {"instrucoes", "regras", "skills", "autonomia", "modelo", "observacoes"}
+    conhecidos = {"instrucoes", "regras", "skills", "autonomia", "modelo", "observacoes", "credenciais"}
     extras = set(d) - conhecidos
     if extras:
         raise ValueError(f"campos desconhecidos na definição: {', '.join(sorted(extras))}")
@@ -113,10 +156,12 @@ def validar_definicao(d: Any) -> dict:
             _texto(v, f"modelo.{k}", 200)
     saida["modelo"] = modelo
     saida["observacoes"] = _texto(d.get("observacoes"), "observacoes", 5_000)
+    saida["credenciais"] = validar_credenciais(d.get("credenciais"))
     return saida
 
 
-DEFINICAO_INICIAL = {"instrucoes": "", "regras": [], "skills": [], "autonomia": "sugerir", "modelo": {}, "observacoes": ""}
+DEFINICAO_INICIAL = {"instrucoes": "", "regras": [], "skills": [], "autonomia": "sugerir", "modelo": {}, "observacoes": "",
+                     "credenciais": []}
 
 
 # ------------------------------------------------------------- consumo
@@ -229,7 +274,7 @@ def papel_da_pessoa(base, email: str | None) -> str:
 
 def montar_manifesto(base, cadastro: dict, leitor: Bot, url_bot: str) -> dict:
     versao = base.bot_versao(cadastro["id"])
-    definicao = versao["definicao"] if versao else DEFINICAO_INICIAL
+    definicao = {**DEFINICAO_INICIAL, **(versao["definicao"] if versao else {})}
     documentos = documentos_do_bot(base, cadastro, leitor)
     datas = [x for x in [_iso(cadastro["atualizado_em"]), _iso(versao["criado_em"]) if versao else None]
              + [d["atualizado_em"] for d in documentos] if x]
@@ -240,6 +285,8 @@ def montar_manifesto(base, cadastro: dict, leitor: Bot, url_bot: str) -> dict:
         "versao": cadastro["versao"],
         "lastUpdate": max(datas) if datas else None,
         "regra_de_ouro": REGRA_DE_OURO,
+        "regra_credenciais": REGRA_CREDENCIAIS,
+        "credenciais_necessarias": definicao["credenciais"],
         "definicao": definicao,
         "conhecimento": {"consumo": cadastro["consumo"], "gravacao": cadastro.get("gravacao"), "documentos": documentos},
         "mcp": {"url": f"{url_bot}/mcp", "transporte": "streamable-http"},
@@ -258,6 +305,18 @@ def _agents_md(m: dict, memoria_local: str) -> str:
               "> Gerenciado pelo Fóton. Não edite este arquivo: ele é substituído na próxima atualização. "
               "Para mudar, envie uma proposta pelo portal do Fóton.", "",
               "## Regra de ouro", "", m["regra_de_ouro"], "", memoria_local, ""]
+    creds = m.get("credenciais_necessarias") or []
+    partes += ["## Credenciais necessárias", "", m["regra_credenciais"], ""]
+    if creds:
+        for c in creds:
+            partes += [f"- **{c['nome']}** ({'obrigatória' if c['obrigatoria'] else 'opcional'}): {c['descricao']}"
+                       + (f" Onde obter: {c['onde_obter']}." if c["onde_obter"] else "")
+                       + (f" Escopo mínimo: {c['escopo_minimo']}." if c["escopo_minimo"] else "")]
+    else:
+        partes += ["- (este bot não declara credenciais)"]
+    partes += [""]
+    if d.get("observacoes"):
+        partes += ["## Observações para o bot", "", d["observacoes"], ""]
     if d.get("instrucoes"):
         partes += ["## Instruções", "", d["instrucoes"], ""]
     if d.get("regras"):
