@@ -3,8 +3,8 @@ id: lacunas-e-pendencias
 titulo: Lacunas e pendências
 tipo: pendencias
 status: publicado
-versao_foton: "0.4"
-atualizado_em: "2026-12-13"
+versao_foton: "0.5"
+atualizado_em: "2026-12-14"
 fontes: []
 relacionados: [seguranca, operacao-e-deploy, testes-e-validacao, decisoes]
 tags: [pendencias, backlog, riscos]

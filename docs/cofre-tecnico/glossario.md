@@ -3,8 +3,8 @@ id: glossario
 titulo: Glossário
 tipo: glossario
 status: publicado
-versao_foton: "0.3"
-atualizado_em: "2026-12-13"
+versao_foton: "0.5"
+atualizado_em: "2026-12-14"
 fontes: []
 relacionados: [indice, acesso-e-permissoes]
 tags: [glossario]
@@ -36,7 +36,10 @@ tags: [glossario]
 | **Cliente OAuth** | Aplicativo cadastrado (`client_id` + URIs de retorno) que pode pedir login |
 | **PKCE** | Proof Key for Code Exchange: prova que quem troca o código é quem pediu |
 | **Escopo** | Permissão do token: `conhecimento:ler`, `conhecimento:propor` |
-| **Modo legado** | Token fixo em `FOTON_TOKENS`, para bots sem OAuth |
+| **Modo legado** | Token fixo em `FOTON_TOKENS`, para bots sem OAuth (desde a v0.5 só com `FOTON_MCP_ACESSO=aberto`) |
+| **Bot cadastrado** | Bot registrado no portal, com URL própria, consumo escolhido e definição versionada ([Catálogo de bots](catalogo-de-bots.md)) |
+| **URL do bot** | `/b/<token>`: endereço secreto que o bot usa para baixar o manifesto, enviar propostas e falar com o MCP |
+| **Regra de ouro** | Toda memória do bot vem do Fóton; o bot não grava memória local e orienta a subir no portal |
 | **Portal** | Interface web das pessoas (mapa, skills, agentes, docs, administração) |
 | **Brainiac** | Base de conhecimento da Softcom usada como referência de estrutura e de login |
 | **WSL `harness-vps`** | Máquina de validação local (Ubuntu 24.04 no Windows) |

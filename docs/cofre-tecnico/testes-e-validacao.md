@@ -3,9 +3,9 @@ id: testes-e-validacao
 titulo: Testes e validação
 tipo: guia
 status: publicado
-versao_foton: "0.4"
-atualizado_em: "2026-12-13"
-fontes: [tests/test_deploy.py, tests/test_foton.py, tests/test_oauth.py, tests/test_portal.py, scripts/teste_carga.py, docs/VALIDACAO-LOCAL.md]
+versao_foton: "0.5"
+atualizado_em: "2026-12-14"
+fontes: [tests/test_deploy.py, tests/test_foton.py, tests/test_oauth.py, tests/test_portal.py, scripts/teste_carga.py, docs/VALIDACAO-LOCAL.md, tests/test_bots.py]
 relacionados: [operacao-e-deploy, seguranca]
 tags: [testes, pytest, carga, validacao]
 ---
@@ -17,7 +17,7 @@ tags: [testes, pytest, carga, validacao]
 ```bash
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
-pytest -q            # 45 testes, ~5 s, sem rede (embedder hash)
+pytest -q            # 53 testes, ~7 s, sem rede (embedder hash)
 ```
 
 | Arquivo | Cobre |
@@ -25,6 +25,7 @@ pytest -q            # 45 testes, ~5 s, sem rede (embedder hash)
 | `tests/test_foton.py` (13) | trechos, ingestão incremental e remoção, cabeçalho YAML, troca de modelo recusada, ferramentas MCP, validação de aprendizado, filtros de hierarquia, tokens por cofre, limites por dia e por minuto, leituras em paralelo |
 | `tests/test_oauth.py` (6) | metadados e 401, fluxo completo com escopo de gravação, negar, desativar, PKCE errado, cliente desconhecido, token legado, último admin, cliente com cadastro automático |
 | `tests/test_deploy.py` (9) | registro OAuth fechado/aprovação/aberto, re-registro do OpenBot reaproveita o cliente, aprovar e recusar no portal, limite de aguardando, limpeza do banco, `diagnostico`, modelo offline sem cache, migração de banco da v0.3 |
+| `tests/test_bots.py` (8) | cadastro e URL (token não aparece nem no banco), manifesto com ETag e 304, pacote, consumo limitado ao acesso, MCP pela URL respeitando a seleção, MCP só para bots (legado e token inventado recusados, pausar, trocar e revogar URL, dono desativado), propostas e aprovação, bot admin, OAuth vinculado, validação da definição e log sem token |
 | `tests/test_portal.py` (17) | scrypt, cabeçalhos, login, logout, só JSON, mapa com estrutura declarada, busca, skill, bloqueio por tentativas, admin x membro, último admin, clientes OAuth, consentimento, revogação |
 
 Regras ao mexer no código:

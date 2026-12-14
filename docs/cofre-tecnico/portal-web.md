@@ -3,9 +3,9 @@ id: portal-web
 titulo: Portal web
 tipo: referencia
 status: publicado
-versao_foton: "0.4"
-atualizado_em: "2026-12-13"
-fontes: [src/foton/portal.py, src/foton/portal_web/index.html, src/foton/portal_web/app.js, src/foton/portal_web/app.css, src/foton/portal_web/autorizar.html, src/foton/portal_web/autorizar.js, docs/PORTAL.md]
+versao_foton: "0.5"
+atualizado_em: "2026-12-14"
+fontes: [src/foton/portal.py, src/foton/portal_web/index.html, src/foton/portal_web/app.js, src/foton/portal_web/app.css, src/foton/portal_web/autorizar.html, src/foton/portal_web/autorizar.js, docs/PORTAL.md, src/foton/portal_web/app.js]
 relacionados: [fluxo-oauth, acesso-e-permissoes, seguranca]
 tags: [portal, interface, api]
 ---
@@ -38,6 +38,14 @@ marca e ninguém o achava.
 HTML, CSS e JavaScript puros em `src/foton/portal_web/`, sem framework e sem build.
 A CSP só permite scripts do próprio site; fontes vêm do Google Fonts (`fonts.googleapis.com`
 e `fonts.gstatic.com`). O mapa é desenhado em JavaScript próprio (sem biblioteca de grafo).
+
+## Aba Bots (v0.5)
+
+Lista de bots (o admin vê todos), cadastro com seletor de nós (árvore cofre > setor > atribuição >
+documento, com busca; marcar um nível inclui os de baixo), detalhe (URL, consumo, regra de ouro,
+instruções, propostas, histórico com reversão, pré-visualização do pacote por cliente) e fila de
+propostas com aprovar e rejeitar (admin). A URL completa aparece só ao ser gerada. Rotas em
+`/api/v1/bots`, `/api/v1/nos` e `/api/v1/propostas`; detalhes em [Catálogo de bots](catalogo-de-bots.md).
 
 ## API
 

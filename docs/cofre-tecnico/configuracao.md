@@ -3,8 +3,8 @@ id: configuracao
 titulo: Configuração e linha de comando
 tipo: referencia
 status: publicado
-versao_foton: "0.4"
-atualizado_em: "2026-12-13"
+versao_foton: "0.5"
+atualizado_em: "2026-12-14"
 fontes: [src/foton/config.py, src/foton/cli.py, .env.example, Dockerfile]
 relacionados: [operacao-e-deploy, acesso-e-permissoes, fluxo-oauth]
 tags: [configuracao, env, cli]

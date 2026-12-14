@@ -3,9 +3,9 @@ id: seguranca
 titulo: Segurança
 tipo: referencia
 status: publicado
-versao_foton: "0.4"
-atualizado_em: "2026-12-13"
-fontes: [deploy/restaurar.sh, src/foton/portal.py, src/foton/oauth.py, src/foton/auth.py, src/foton/base.py, src/foton/servidor.py, .gitignore, deploy/backup.sh, deploy/Caddyfile]
+versao_foton: "0.5"
+atualizado_em: "2026-12-14"
+fontes: [deploy/restaurar.sh, src/foton/portal.py, src/foton/oauth.py, src/foton/auth.py, src/foton/base.py, src/foton/servidor.py, .gitignore, deploy/backup.sh, deploy/Caddyfile, src/foton/api_bots.py, src/foton/catalogo.py, src/foton/cli.py]
 relacionados: [fluxo-oauth, acesso-e-permissoes, operacao-e-deploy, lacunas-e-pendencias]
 tags: [seguranca, oauth, sessao, segredos]
 ---
@@ -37,7 +37,11 @@ tags: [seguranca, oauth, sessao, segredos]
 | DNS rebinding | `FOTON_HOSTS_PERMITIDOS` ativa a checagem de Host e Origin no MCP |
 | Rede | porta 8000 só em 127.0.0.1; HTTPS pelo Caddy (Let's Encrypt) |
 | Auditoria | tabela `auditoria`: usuários, clientes, conexões, autorizações e negativas |
-| Token legado | comparação em tempo constante percorrendo todos os tokens |
+| Token legado | comparação em tempo constante percorrendo todos os tokens; desde a v0.5 só vale com `FOTON_MCP_ACESSO=aberto` |
+| MCP só para bots (v0.5) | `FOTON_MCP_ACESSO=bots` (padrão): só entra token da URL do bot ou OAuth de aplicativo vinculado a um bot ativo; o bot lê só os nós do cadastro, dentro do acesso atual do dono |
+| URL do bot | token `ftb_` de 256 bits; o banco guarda só o sha256; aparece uma vez; troca e revogação na hora; dono desativado, bot pausado ou arquivado = bot parado; o log de acesso do uvicorn esconde `/b/ftb_...` (`cli.EsconderTokenDoBot`); limite por IP |
+| Definição do bot | `catalogo.validar_definicao` recusa campos desconhecidos e valores com cara de segredo |
+| Propostas de bot | até 20 pendentes e 50 por dia por bot; aprovação do admin; auto-aprovação só para bot `admin` de dono admin, só da definição do bot, com auditoria `ator=automatico` |
 
 ## Riscos conhecidos
 
@@ -52,6 +56,9 @@ tags: [seguranca, oauth, sessao, segredos]
 | Re-registro reaproveita cliente | um `POST /register` com o mesmo nome e as mesmas URIs de retorno recebe o `client_id` já aprovado; não dá acesso a nada além do que o `client_id` público já dá (o código volta só para essas URIs e a pessoa ainda consente) |
 | Raiz do Caddy importada no Windows (WSL) | só vale para `localhost` daquela máquina; remover com `certutil -user -delstore Root "Caddy Local Authority"` se a WSL for desmontada |
 | Backup da VPS desligado no painel | ativar antes de produção |
+| Token da URL do bot no caminho | proxies com log de acesso gravariam a URL; o Caddy do projeto não grava e o uvicorn esconde o trecho. Não ligar log de acesso sem filtrar `/b/` |
+| Regra de ouro só instrui | o Fóton não impede o cliente de gravar memória local; o bot alerta e audita (`bot.memoria_local`), mas depende de o cliente obedecer e de a memória local ser desligada nele |
+| Bot admin aprova as próprias propostas | exceção pedida pelo Glaucio (ADR 0010); vale só para a definição do bot |
 
 ## Checklist de revisão
 

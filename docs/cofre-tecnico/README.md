@@ -3,8 +3,8 @@ id: indice
 titulo: Cofre técnico do Fóton
 tipo: indice
 status: publicado
-versao_foton: "0.3"
-atualizado_em: "2026-12-13"
+versao_foton: "0.5"
+atualizado_em: "2026-12-14"
 fontes: []
 relacionados: []
 tags: [indice]
@@ -42,14 +42,14 @@ ficam aqui nem no Git: ficam na VPS, em `conhecimento/`.
 | [Histórico de versões](historico-de-versoes.md) | O que entrou em cada versão |
 | [Modelo de nota](_modelo-nota.md) | Como escrever uma nota nova |
 
-## Estado em 13/dez/2026
+## Estado em 14/dez/2026
 
-- Código completo (servidor + OAuth + portal) no branch `claude/project-thread-ljgd00`;
-  o branch `claude/project-thread-o5smsh` tem só o servidor. A `main` está vazia (sem PR).
-- 36 testes passando com o embedder de teste (`hash`).
+- v0.5.0 (catálogo de bots, [nota](catalogo-de-bots.md)) no branch `claude/project-thread-1eamoe`, a
+  partir do branch de deploy da v0.4; em uso na VPS de teste da KingHost. A `main` está vazia (sem PR).
+- 53 testes passando com o embedder de teste (`hash`).
 - Validado na WSL `harness-vps` (Ubuntu 24.04): saúde, ingestão, busca, portal e
   carga de 15 bots com o modelo real (0 erros, p50 152 ms, p95 345 ms, ~690 MiB de RAM).
-- Deploy na VPS HostGator adiado.
+- Deploy na VPS HostGator adiado; ensaio na VPS KingHost feito em 14/dez (v0.5.0).
 
 ## Convenções deste cofre
 

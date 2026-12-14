@@ -3,8 +3,8 @@ id: acesso-e-permissoes
 titulo: Acesso e permissões
 tipo: referencia
 status: publicado
-versao_foton: "0.3"
-atualizado_em: "2026-12-13"
+versao_foton: "0.5"
+atualizado_em: "2026-12-14"
 fontes: [src/foton/config.py, src/foton/base.py, src/foton/portal.py, src/foton/servidor.py, deploy/estrutura.exemplo.yaml]
 relacionados: [ferramentas-mcp, fluxo-oauth, portal-web, glossario]
 tags: [acesso, permissoes, hierarquia, papeis]

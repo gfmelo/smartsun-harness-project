@@ -3,8 +3,8 @@ id: ferramentas-mcp
 titulo: Ferramentas MCP
 tipo: referencia
 status: publicado
-versao_foton: "0.3"
-atualizado_em: "2026-12-13"
+versao_foton: "0.5"
+atualizado_em: "2026-12-14"
 fontes: [src/foton/servidor.py, src/foton/config.py]
 relacionados: [acesso-e-permissoes, busca-e-ingestao, fluxo-oauth]
 tags: [mcp, ferramentas, bots]

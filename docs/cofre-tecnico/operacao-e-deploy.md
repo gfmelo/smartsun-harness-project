@@ -3,8 +3,8 @@ id: operacao-e-deploy
 titulo: Operação e deploy
 tipo: guia
 status: publicado
-versao_foton: "0.4"
-atualizado_em: "2026-12-13"
+versao_foton: "0.5"
+atualizado_em: "2026-12-14"
 fontes: [Dockerfile, docker-compose.yml, deploy/Caddyfile, deploy/backup.sh, deploy/foton.service, docs/DEPLOY.md, docs/VALIDACAO-LOCAL.md]
 relacionados: [configuracao, testes-e-validacao, seguranca]
 tags: [deploy, docker, wsl, vps, backup]
@@ -21,7 +21,17 @@ Esta nota resume o que cada ambiente é e como operar.
 |---|---|---|---|
 | Desenvolvimento | qualquer máquina | `foton servir` em `127.0.0.1:8000` | `FOTON_MODELO_EMBEDDINGS=hash` para não baixar o modelo |
 | Validação (WSL `harness-vps`) | **em uso** desde 13/dez/2026 | `https://localhost` (e `http://127.0.0.1:8000` para saúde/CLI) | cópia da VPS: mesmo compose, imagem e `.env`; só domínio e certificado mudam (tabela em `docs/VALIDACAO-LOCAL.md`) |
+| VPS de teste KingHost | **em uso** desde 14/dez/2026, v0.5.0 (commit `38d8f4f`) | `https://<dominio-da-vps>` | ensaio do deploy da HostGator (2 vCPU, 4 GB); backup diário 03:30; guia fora do Git |
 | VPS HostGator | **adiado** | `https://<DOMINIO>` | 4 vCPU, 8 GB; Caddy com HTTPS; backup do provedor ainda desligado |
+
+## Atualizar para a v0.5
+
+Faça `deploy/backup.sh`, troque o branch (`git checkout`), acrescente `FOTON_MCP_ACESSO=bots` ao `.env`
+e rode `docker compose up -d --build`. O banco ganha as tabelas de bots na subida. **Depois disso,
+conexões OAuth sem bot vinculado e `FOTON_TOKENS` param de acessar o MCP**: cadastre os bots ou
+vincule o aplicativo OAuth (ou use `FOTON_MCP_ACESSO=aberto` por um tempo). Para voltar: `git checkout`
+do commit anterior e `deploy/restaurar.sh`. Testes de fumaça: `/saude` com a versão nova, `/mcp` sem token
+responde 401, `/b/ftb_inexistente...` responde 404.
 
 ## Imagem e compose
 
