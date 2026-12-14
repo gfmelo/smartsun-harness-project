@@ -40,9 +40,9 @@ responde 401, `/b/ftb_inexistente...` responde 404.
   `HF_HOME` e `FASTEMBED_CACHE_PATH` em `/dados/cache`, healthcheck em `/saude` (120 s de partida).
   Atualizar o lock: comando no topo do `Dockerfile` (usa `uv`).
 - `docker-compose.yml`: serviço `foton` (volumes `./dados:/dados` e `./conhecimento:/conhecimento:ro`,
-  porta `127.0.0.1:8000`) e `caddy:2.11.9` **sempre** (portas 80 e 443; recebe só `FOTON_DOMINIO`,
+  porta `127.0.0.1:8000`) e `caddy:2.11.9` **sempre** (portas 80 e 443; recebe só `FOTON_DOMINIO` e `FOTON_TLS`,
   não o `.env` inteiro). Logs giram em 5 x 10 MB.
-- `deploy/Caddyfile`: HTTPS, HSTS, `nosniff`, `no-referrer`. Na WSL (`localhost`) o certificado é da
+- `deploy/Caddyfile`: HTTPS, HSTS, `nosniff`, `no-referrer`, `default_sni` (navegador não manda SNI para IP); `FOTON_TLS=ip` pede certificado de IP ao Let's Encrypt (perfil `shortlived`) e `interno` usa a autoridade do Caddy. Na WSL (`localhost`) o certificado é da
   autoridade interna do Caddy; a raiz é importada no Windows.
 - Sem Docker: `deploy/foton.service` (systemd) com virtualenv.
 

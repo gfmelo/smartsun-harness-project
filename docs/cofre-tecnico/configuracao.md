@@ -29,7 +29,8 @@ ficam no `.env` (permissão 600, fora do Git). Modelo comentado: `.env.example`.
 | `FOTON_ESTRUTURA` | vazio | YAML de cofres > setores > atribuições (na VPS: `/dados/estrutura.yaml`) |
 | `FOTON_URL_PUBLICA` | vazio | URL mostrada no portal e emissor OAuth (sem ela: `http://localhost:<porta>`) |
 | `FOTON_COOKIE_SEGURO` | `true` | cookie só por HTTPS; `true` também na WSL (Caddy dá HTTPS em `https://localhost`) |
-| `FOTON_DOMINIO` | vazio | domínio do Caddy (obrigatório no compose); WSL: `localhost` |
+| `FOTON_DOMINIO` | vazio | domínio do Caddy (obrigatório no compose); WSL: `localhost`; VPS sem domínio: o IP |
+| `FOTON_TLS` | vazio (`padrao`) | só o Caddy lê: `ip` = Let's Encrypt para IP (perfil `shortlived`), `interno` = autoridade do Caddy |
 | `FOTON_HOSTS_PERMITIDOS` | vazio | liga a proteção de DNS rebinding; inclua `127.0.0.1:*` para testes locais |
 | `FOTON_TOKENS` | vazio | modo legado `nome:token:cofre1\|cofre2,...` |
 | `FOTON_REQUISICOES_POR_MINUTO` | `120` | limite por token em `/mcp` |

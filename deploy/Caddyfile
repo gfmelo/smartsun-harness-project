@@ -1,7 +1,32 @@
-# HTTPS na frente do Fóton. Igual na VPS e na WSL:
-#  - VPS: FOTON_DOMINIO=foton.<dominio> (DNS apontando para a VPS) -> certificado Let's Encrypt.
-#  - WSL: FOTON_DOMINIO=localhost -> certificado da autoridade interna do Caddy.
+# HTTPS na frente do Fóton. O mesmo arquivo serve aos três casos; quem escolhe é o .env:
+#  - VPS com domínio: FOTON_DOMINIO=foton.<dominio> (DNS apontando para a VPS) -> Let's Encrypt.
+#  - VPS só com IP:   FOTON_DOMINIO=<IP> e FOTON_TLS=ip -> Let's Encrypt para IP (perfil
+#    "shortlived", certificado de ~6 dias renovado sozinho). Precisa das portas 80 e 443 abertas.
+#  - WSL:             FOTON_DOMINIO=localhost -> autoridade interna do Caddy.
+#  FOTON_TLS: padrao (vazio), ip ou interno.
+{
+	# Navegadores não mandam SNI quando o endereço é um IP: sem isto o Caddy não acha o certificado.
+	default_sni {$FOTON_DOMINIO}
+}
+
+(tls-padrao) {
+}
+
+# Plano B para IP se o Let's Encrypt recusar: autoridade interna (o navegador avisa até importar a raiz).
+(tls-interno) {
+	tls internal
+}
+
+(tls-ip) {
+	tls {
+		issuer acme {
+			profile shortlived
+		}
+	}
+}
+
 {$FOTON_DOMINIO} {
+	import tls-{$FOTON_TLS:padrao}
 	encode zstd gzip
 	header {
 		Strict-Transport-Security "max-age=31536000"
