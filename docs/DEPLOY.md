@@ -242,6 +242,35 @@ cd ~/foton && ~/foton/deploy/backup.sh && git pull && docker compose up -d --bui
 docker compose exec foton foton diagnostico
 ```
 
+## Sem domínio (acesso pelo IP)
+
+Enquanto não houver domínio, o Fóton pode ficar em `https://<IP>` com certificado de verdade: o
+Let's Encrypt emite certificado para IP no perfil `shortlived` (vale ~6 dias, o Caddy renova
+sozinho). No `.env`:
+
+```ini
+FOTON_DOMINIO=<IP>
+FOTON_TLS=ip
+FOTON_URL_PUBLICA=https://<IP>
+FOTON_HOSTS_PERMITIDOS=<IP>,127.0.0.1:*
+FOTON_COOKIE_SEGURO=true
+```
+
+- Portas 80 e 443 abertas para a internet (o Let's Encrypt valida por elas).
+- O Let's Encrypt emite no máximo 5 certificados para o mesmo IP por semana: não apague o volume
+  `caddy_data` (`docker compose down -v`) à toa.
+- Se o certificado não sair (`docker compose logs caddy`), use `FOTON_TLS=interno`: HTTPS com a
+  autoridade do Caddy. O navegador avisa até a raiz ser importada (como na WSL: `docker compose cp
+  caddy:/data/caddy/pki/authorities/local/root.crt .` e `certutil -user -addstore Root ...`), e
+  clientes em Node precisam de `NODE_EXTRA_CA_CERTS`. Nunca use HTTP puro: senhas, cookies e
+  tokens passam por essa conexão.
+
+**Quando o domínio chegar:** registro A para o IP; no `.env` troque `FOTON_DOMINIO`,
+`FOTON_URL_PUBLICA` e `FOTON_HOSTS_PERMITIDOS` para o domínio e apague `FOTON_TLS`;
+`docker compose up -d`. O emissor OAuth muda junto com a URL: cada bot e aplicativo precisa ser
+configurado com o endereço novo e conectar de novo (as URLs `/b/...` mantêm o token, só muda o
+começo). Usuários, bots e documentos ficam.
+
 ## Problemas comuns
 
 | Sintoma | Causa provável |

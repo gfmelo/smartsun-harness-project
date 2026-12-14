@@ -25,6 +25,7 @@ services:
     restart: unless-stopped
     environment:
       FOTON_DOMINIO: ${FOTON_DOMINIO:?defina FOTON_DOMINIO no .env}   # só o domínio, sem os segredos do .env
+      FOTON_TLS: ${FOTON_TLS:-padrao}                                  # padrao, ip (Let's Encrypt para IP) ou interno
     ports:
       - "80:80"
       - "443:443"
