@@ -9,7 +9,7 @@ const lembrar = k => { try { return localStorage.getItem(k); } catch (e) { retur
 
 const CORES = ['#3FD0C9', '#FF8A3D', '#7AA7FF', '#F27BA8', '#9BE15D', '#B79CFF', '#FFD166'];
 const CINZA = '#98A2B3';
-const TT = {mapa: [null, 'Seu grafo. Sua biblioteca. Um cofre por vez.'], skills: ['Skills', 'Seu cofre no seu agente.'], agentes: ['Agentes', 'Conhecimento com propósito.'], docs: ['Documentação', 'Conecte seu agente ao Fóton.'], conexoes: ['Conexões', 'Os agentes que você autorizou.'], usuarios: ['Usuários', 'Quem acessa o quê.']};
+const TT = {mapa: [null, 'Seu grafo. Sua biblioteca. Um cofre por vez.'], skills: ['Skills', 'Seu cofre no seu agente.'], agentes: ['Agentes', 'Conhecimento com propósito.'], docs: ['Documentação', 'Conecte seu agente ao Fóton.'], conexoes: ['Conexões', 'Os agentes que você autorizou.'], usuarios: ['Usuários', 'Quem acessa o quê.'], bots: ['Bots', 'Cadastro, URL e governança dos bots.']};
 
 let eu = null, cofre = null, mapa = null;
 
@@ -97,6 +97,7 @@ async function route() {
   if (!mapa) await carregarMapa();
   if (h === 'conexoes') carregarConexoes();
   if (h === 'usuarios') carregarAdmin();
+  if (h === 'bots') carregarBots();
   if (h === 'mapa') requestAnimationFrame(() => { size(); if (!fitted) { fit(); fitted = 1; } acordar(); });
   window.scrollTo(0, 0);
 }
@@ -555,7 +556,7 @@ async function carregarAdmin() {
     });
   } catch (e) { $('#ulista').innerHTML = `<tr><td colspan="6" class="erro">${esc(e.message)}</td></tr>`; }
 }
-const ACOES = {'usuario.criar': 'Criou usuário', 'usuario.editar': 'Alterou usuário', 'cliente.salvar': 'Salvou aplicativo', 'cliente.desativar': 'Desativou aplicativo', 'cliente.aprovar': 'Aprovou aplicativo', 'cliente.registrar': 'Aplicativo se registrou', 'conexao.revogar': 'Revogou conexão', 'oauth.autorizar': 'Autorizou agente', 'oauth.negar': 'Negou agente'};
+const ACOES = {'bot.criar': 'Cadastrou bot', 'bot.editar': 'Alterou bot', 'bot.url.trocar': 'Gerou URL nova de bot', 'bot.url.revogar': 'Revogou URL de bot', 'bot.versao.publicar': 'Publicou versão de bot', 'bot.reverter': 'Reverteu bot', 'bot.proposta': 'Proposta de bot', 'bot.proposta.aprovar': 'Aprovou proposta de bot', 'bot.proposta.rejeitar': 'Rejeitou proposta de bot', 'bot.memoria_local': 'Pediram memória local ao bot', 'bot.estado.erro': 'Bot falhou ao atualizar', 'bot.estado.modificado': 'Bot com arquivos alterados localmente', 'usuario.criar': 'Criou usuário', 'usuario.editar': 'Alterou usuário', 'cliente.salvar': 'Salvou aplicativo', 'cliente.desativar': 'Desativou aplicativo', 'cliente.aprovar': 'Aprovou aplicativo', 'cliente.registrar': 'Aplicativo se registrou', 'conexao.revogar': 'Revogou conexão', 'oauth.autorizar': 'Autorizou agente', 'oauth.negar': 'Negou agente'};
 $('#audet').addEventListener('toggle', async e => {
   if (!e.target.open) return;
   try { const r = await api('/admin/auditoria'); $('#aulista').innerHTML = r.map(a => `<tr><td>${quando(a.quando || a.criado_em || a.em)}</td><td>${esc(a.ator)}</td><td>${esc(ACOES[a.acao] || a.acao)}</td><td>${esc(a.alvo || '')}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nada registrado.</td></tr>'; }
@@ -633,6 +634,166 @@ function formCliente(c) {
   };
 }
 $('#clinovo').onclick = () => formCliente(null);
+
+/* ---------------- bots (catálogo, v0.5) ---------------- */
+let nosArvore = null, botAtual = null;
+const CLIENTES = {openbot: 'OpenBot', grokbot: 'GrokBot', outro: 'Outro cliente'};
+const SIT_BOT = {ativo: '<span class="st-ok">Ativo</span>', pausado: '<span class="tag am">Pausado</span>', arquivado: '<span class="st-off">Arquivado</span>'};
+const json = (corpo, metodo = 'POST') => ({method: metodo, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(corpo)});
+async function pegarNos() { if (!nosArvore) nosArvore = await api('/nos'); return nosArvore; }
+function nomeNo(n) {
+  if (n.documento != null) { for (const c of nosArvore || []) for (const s of c.setores) for (const a of s.atribuicoes) { const d = a.documentos.find(x => x.id === n.documento); if (d) return '📄 ' + d.titulo; } return 'Documento ' + n.documento; }
+  const c = (nosArvore || []).find(x => x.cofre === n.cofre), s = c?.setores.find(x => x.setor === n.setor), a = s?.atribuicoes.find(x => x.atribuicao === n.atribuicao);
+  return [c?.nome || n.cofre, n.setor && (s?.nome || n.setor), n.atribuicao && (a?.nome || n.atribuicao)].filter(Boolean).join(' › ');
+}
+const chipsNos = lista => (lista || []).length ? `<div class="chips">${lista.map(n => `<span class="tag">${esc(nomeNo(n))}</span>`).join('')}</div>` : '<span class="muted">Nada</span>';
+
+async function carregarBots() {
+  $('#blista-v').hidden = false; $('#bdet-v').hidden = true; botAtual = null;
+  try {
+    const [bots, props] = await Promise.all([api('/bots'), api('/propostas?situacao=pendente'), pegarNos()]);
+    $('#blista').innerHTML = bots.length ? bots.map(b => `<tr><td><b>${esc(b.nome)}</b>${b.tipo === 'admin' ? ' <span class="tag am">admin</span>' : ''}<br><span class="note">${esc(b.descricao || b.chave)}${eu.papel === 'admin' && b.dono !== eu.email ? ' · ' + esc(b.dono) : ''}</span></td><td>${esc(CLIENTES[b.cliente] || b.cliente)}</td><td>${chipsNos(b.consumo)}</td><td>v${b.versao}${b.propostas_pendentes ? `<br><span class="tag am">${b.propostas_pendentes} proposta(s)</span>` : ''}</td><td>${SIT_BOT[b.situacao] || esc(b.situacao)}${b.url_ativa ? '' : '<br><span class="st-off">sem URL</span>'}${b.ultima_situacao && b.ultima_situacao !== 'ok' ? `<br><span class="st-venc">${esc(b.ultima_situacao)}</span>` : ''}</td><td>${quando(b.ultimo_acesso)}</td><td><button class="btn sm" data-bab="${b.id}">Abrir</button></td></tr>`).join('') : '<tr><td colspan="7" class="muted">Nenhum bot cadastrado ainda. Clique em Novo bot.</td></tr>';
+    $$('#blista [data-bab]').forEach(x => x.onclick = () => abrirBot(+x.dataset.bab));
+    tabelaPropostas($('#bprops'), props, true);
+  } catch (e) { if (e instanceof NaoAutenticado) { location.hash = 'login'; return; } $('#blista').innerHTML = `<tr><td colspan="7" class="erro">${esc(e.message)}</td></tr>`; }
+}
+function tabelaPropostas(alvo, props, comBot) {
+  const col = comBot ? 5 : 4;
+  alvo.innerHTML = props.length ? props.map(p => `<tr>${comBot ? `<td><b>${esc(p.bot_nome)}</b></td>` : ''}<td><b>${esc(p.titulo)}</b><br><span class="note">${p.definicao ? 'Com definição nova' : 'Só texto'} · sobre a v${p.base_versao}</span>${comBot ? '' : `<br>${p.situacao === 'pendente' ? '<span class="tag am">Pendente</span>' : p.situacao === 'aprovada' ? `<span class="st-ok">Aprovada${p.versao_criada ? ' (v' + p.versao_criada + ')' : ''}</span>` : '<span class="st-off">Rejeitada</span>'}${p.decidido_por ? ` <span class="note">por ${esc(p.decidido_por)}</span>` : ''}`}</td><td>${esc(p.autor)}</td><td>${quando(p.criado_em)}</td><td><div class="row"><button class="btn sm" data-pver="${p.id}">Ver</button>${eu.papel === 'admin' && p.situacao === 'pendente' ? `<button class="btn sm pri" data-papr="${p.id}">Aprovar</button><button class="btn sm" data-prej="${p.id}">Rejeitar</button>` : ''}</div></td></tr>`).join('') : `<tr><td colspan="${col}" class="muted">Nenhuma proposta.</td></tr>`;
+  const achar = id => props.find(p => p.id === +id);
+  alvo.querySelectorAll('[data-pver]').forEach(b => b.onclick = () => { const p = achar(b.dataset.pver); modal('Proposta: ' + p.titulo, `<p class="muted" style="margin-bottom:10px">${esc(p.descricao || '(sem descrição)')}</p>${p.definicao ? `<pre>${esc(JSON.stringify(p.definicao, null, 2))}</pre>` : ''}`); });
+  alvo.querySelectorAll('[data-papr],[data-prej]').forEach(b => b.onclick = async () => {
+    const aprovar = !!b.dataset.papr, p = achar(b.dataset.papr || b.dataset.prej);
+    if (!await confirmar(aprovar ? 'Aprovar proposta' : 'Rejeitar proposta', aprovar ? (p.definicao ? 'Publica uma versão nova do bot. As instalações recebem na próxima consulta diária.' : 'Marca a proposta como aceita. Ela não traz definição: edite o bot para aplicar.') : 'A proposta fica registrada como rejeitada.', aprovar ? 'Aprovar' : 'Rejeitar')) return;
+    try { const r = await api(`/propostas/${p.id}/decidir`, json({aprovar})); toast(aprovar ? (r.versao ? 'Publicada a versão ' + r.versao : 'Proposta aceita') : 'Proposta rejeitada'); botAtual ? abrirBot(botAtual.id) : carregarBots(); } catch (e) { toast(e.message); }
+  });
+}
+
+async function abrirBot(id) {
+  try {
+    await pegarNos();
+    const b = botAtual = await api('/bots/' + id);
+    $('#blista-v').hidden = true; const v = $('#bdet-v'); v.hidden = false;
+    const adm = eu.papel === 'admin';
+    v.innerHTML = `<div class="row" style="justify-content:space-between;align-items:flex-start"><div><button class="btn sm" id="bvolta">← Todos os bots</button><h2 style="font-size:28px;margin:10px 0 4px">${esc(b.nome)} ${b.tipo === 'admin' ? '<span class="tag am">admin</span>' : ''}</h2><p class="muted">${esc(b.descricao || '')}</p><p class="note">${esc(CLIENTES[b.cliente] || b.cliente)} · versão ${b.versao} · ${SIT_BOT[b.situacao] || esc(b.situacao)} · dono ${esc(b.dono_nome)}</p></div>
+      <div class="row" style="flex-wrap:wrap;justify-content:flex-end"><button class="btn" id="bedc">Editar cadastro</button><button class="btn" id="bedd">Editar instruções</button><button class="btn" id="bprev">Ver pacote</button><button class="btn" id="burl">${b.url_ativa ? 'Gerar URL nova' : 'Gerar URL'}</button>${b.url_ativa ? '<button class="btn" id="brev">Revogar URL</button>' : ''}<button class="btn" id="bpausa">${b.situacao === 'ativo' ? 'Pausar' : 'Ativar'}</button>${b.situacao !== 'arquivado' ? '<button class="btn" id="barq">Arquivar</button>' : ''}</div></div>
+     <div class="two" style="margin-top:14px">
+      <div class="card" style="padding:16px"><h3 style="font-size:16px;margin-bottom:8px">URL do bot</h3>${b.url_ativa ? `<p class="note">Ativa desde ${quando(b.token_criado_em)} (começa com <code>${esc(b.token_prefixo)}…</code>). A URL completa só aparece quando é gerada. Perdeu? Gere uma nova: a anterior para na hora.</p>` : '<p class="st-off">Sem URL: o bot não consegue se conectar.</p>'}<p class="note" style="margin-top:8px">Último contato: ${quando(b.ultimo_acesso)}${b.ultima_situacao ? ` · informou <b>${esc(b.ultima_situacao)}</b>${b.ultima_mensagem ? ': ' + esc(b.ultima_mensagem) : ''}` : ''}</p></div>
+      <div class="card" style="padding:16px"><h3 style="font-size:16px;margin-bottom:8px">O que consome do Fóton</h3>${chipsNos(b.consumo)}<p class="note" style="margin-top:8px">${b.documentos.length} documento(s) hoje. Grava aprendizados em: ${b.gravacao ? esc(nomeNo(b.gravacao)) : 'não grava'}.</p></div>
+     </div>
+     <div class="card warn"><span>◆</span><span>${esc(b.regra_de_ouro)}</span></div>
+     <div class="card" style="padding:16px"><h3 style="font-size:16px;margin-bottom:8px">Instruções publicadas (v${b.versao})</h3><p style="white-space:pre-wrap">${esc(b.definicao.instrucoes || '(sem instruções)')}</p>${b.definicao.regras.length ? `<h4 style="margin-top:10px">Regras</h4><ul>${b.definicao.regras.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}${b.definicao.skills.length ? `<h4 style="margin-top:10px">Skills</h4><ul>${b.definicao.skills.map(s => `<li><b>${esc(s.nome)}</b>: ${esc(s.descricao)}</li>`).join('')}</ul>` : ''}<p class="note" style="margin-top:8px">Autonomia: ${esc(b.definicao.autonomia)}</p></div>
+     <h3 style="font-size:17px">Propostas de melhoria</h3>
+     <div class="card" style="overflow:auto"><table class="stack"><thead><tr><th>Proposta</th><th>Autor</th><th>Quando</th><th></th></tr></thead><tbody id="bdprops"></tbody></table></div>
+     <h3 style="font-size:17px">Histórico de versões</h3>
+     <div class="card" style="overflow:auto"><table class="stack"><thead><tr><th>Versão</th><th>O que mudou</th><th>Autor</th><th>Quando</th><th></th></tr></thead><tbody>${b.versoes.map(x => `<tr><td>v${x.numero}${x.numero === b.versao ? ' <span class="st-ok">em uso</span>' : ''}</td><td>${esc(x.nota)} <span class="note">(${esc(x.origem)})</span></td><td>${esc(x.autor)}</td><td>${quando(x.criado_em)}</td><td><div class="row"><button class="btn sm" data-vver="${x.numero}">Ver</button>${adm && x.numero !== b.versao ? `<button class="btn sm" data-vrev="${x.numero}">Reverter para esta</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>
+     <details class="card"><summary>Documentos que o bot consome hoje (${b.documentos.length})</summary><ul style="padding-top:10px">${b.documentos.map(d => `<li>${esc(d.titulo)} <span class="note">${esc([d.cofre, d.setor, d.atribuicao].filter(Boolean).join(' › '))}${d.status === 'pendente' ? ' · pendente' : ''}</span></li>`).join('') || '<li class="muted">Nenhum.</li>'}</ul></details>`;
+    tabelaPropostas($('#bdprops'), b.propostas, false);
+    $('#bvolta').onclick = carregarBots;
+    $('#bedc').onclick = () => formBot(b);
+    $('#bedd').onclick = () => formDefinicao(b);
+    $('#bprev').onclick = async () => { try { const p = await api(`/bots/${b.id}/previa`); modal('Pacote para ' + (CLIENTES[p.cliente] || p.cliente), `<p class="note" style="margin-bottom:10px">${p.formato_suposto ? 'Formato SUPOSTO: o formato real do cliente ainda não foi confirmado. ' : ''}${esc(p.memoria_local || '')}</p>${p.arquivos.map(a => `<h4>${esc(a.caminho)}</h4><pre>${esc(a.conteudo)}</pre>`).join('')}`); } catch (e) { toast(e.message); } };
+    $('#burl').onclick = async () => { if (b.url_ativa && !await confirmar('Gerar URL nova', 'A URL atual para de funcionar na hora. Você vai precisar entregar a nova ao cliente do bot.', 'Gerar')) return; try { const r = await api(`/bots/${b.id}/url`, json({})); mostrarUrl(r.url, b); abrirBot(b.id); } catch (e) { toast(e.message); } };
+    if ($('#brev')) $('#brev').onclick = async () => { if (!await confirmar('Revogar URL', 'O bot perde o acesso ao Fóton na hora, inclusive ao MCP.', 'Revogar')) return; try { await api(`/bots/${b.id}/url`, {method: 'DELETE'}); toast('URL revogada'); abrirBot(b.id); } catch (e) { toast(e.message); } };
+    $('#bpausa').onclick = async () => { try { await api('/bots/' + b.id, json({situacao: b.situacao === 'ativo' ? 'pausado' : 'ativo'}, 'PATCH')); abrirBot(b.id); } catch (e) { toast(e.message); } };
+    if ($('#barq')) $('#barq').onclick = async () => { if (!await confirmar('Arquivar bot', 'O bot para de funcionar e sai das listas de uso. O histórico fica guardado.', 'Arquivar')) return; try { await api('/bots/' + b.id, json({situacao: 'arquivado'}, 'PATCH')); abrirBot(b.id); } catch (e) { toast(e.message); } };
+    $$('#bdet-v [data-vver]').forEach(x => x.onclick = async () => { try { const ver = await api(`/bots/${b.id}/versoes/${x.dataset.vver}`); modal('Versão ' + ver.numero, `<pre>${esc(JSON.stringify(ver.definicao, null, 2))}</pre>`); } catch (e) { toast(e.message); } });
+    $$('#bdet-v [data-vrev]').forEach(x => x.onclick = async () => { if (!await confirmar('Reverter', `Cria uma versão nova com o conteúdo da v${x.dataset.vrev}. As instalações recebem na próxima consulta.`, 'Reverter')) return; try { const r = await api(`/bots/${b.id}/reverter`, json({para: +x.dataset.vrev})); toast('Publicada a versão ' + r.versao); abrirBot(b.id); } catch (e) { toast(e.message); } });
+    window.scrollTo(0, 0);
+  } catch (e) { toast(e.message); }
+}
+
+function mostrarUrl(url, b) {
+  modal('URL do bot ' + b.nome, `<p style="margin-bottom:10px"><b>Copie agora:</b> por segurança, a URL completa não aparece de novo. Quem tiver esta URL fala com o Fóton como este bot.</p>
+   <div class="card url"><code id="burlv" style="word-break:break-all">${esc(url)}</code></div>
+   <ol style="margin:12px 0 0 18px" class="note"><li>No ${esc(CLIENTES[b.cliente] || 'cliente')}, informe esta URL como origem do bot (o manifesto traz instruções, regras, skills e o endereço do MCP: <code>…/mcp</code>).</li><li>Desligue a memória local do cliente (regra de ouro).</li><li>O bot consulta a URL uma vez por dia e só baixa o que mudou.</li></ol>`, url);
+}
+
+// Seletor de nós: cofre > setor > atribuição > documento, com busca. Marcar um nível cobre os de baixo.
+function arvoreNos(consumo) {
+  const tem = (c, s, a) => (consumo || []).some(x => x.cofre === c && (x.setor || null) === (s || null) && (x.atribuicao || null) === (a || null));
+  const temDoc = id => (consumo || []).some(x => x.documento === id);
+  const docs = lista => lista.length ? `<ul>${lista.map(d => `<li data-txt="${esc(d.titulo.toLowerCase())}"><label><input type="checkbox" data-d="${d.id}" ${temDoc(d.id) ? 'checked' : ''}><span>📄 ${esc(d.titulo)}${d.status === 'pendente' ? ' <span class="note">pendente</span>' : ''}</span></label></li>`).join('')}</ul>` : '';
+  return `<ul>${nosArvore.map(c => `<li data-txt="${esc(c.nome.toLowerCase())}"><label><input type="checkbox" data-c="${esc(c.cofre)}" ${tem(c.cofre) ? 'checked' : ''}><span><b>${esc(c.nome)}</b> <span class="note">cofre inteiro</span></span></label>${c.setores.length ? `<ul>${c.setores.map(s => `<li data-txt="${esc((s.nome || '').toLowerCase())}"><label>${s.setor ? `<input type="checkbox" data-c="${esc(c.cofre)}" data-s="${esc(s.setor)}" ${tem(c.cofre, s.setor) ? 'checked' : ''}>` : ''}<span>${esc(s.nome)}</span></label>${s.atribuicoes.length ? `<ul>${s.atribuicoes.map(a => `<li data-txt="${esc((a.nome || '').toLowerCase())}"><label>${a.atribuicao && s.setor ? `<input type="checkbox" data-c="${esc(c.cofre)}" data-s="${esc(s.setor)}" data-a="${esc(a.atribuicao)}" ${tem(c.cofre, s.setor, a.atribuicao) ? 'checked' : ''}>` : ''}<span>${esc(a.nome)}</span></label>${docs(a.documentos)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>`;
+}
+function lerNos(box) {
+  const out = [];
+  box.querySelectorAll('input:checked:not(:disabled)').forEach(i => { if (i.dataset.d) { out.push({documento: +i.dataset.d}); return; } const o = {cofre: i.dataset.c}; if (i.dataset.s) o.setor = i.dataset.s; if (i.dataset.a) o.atribuicao = i.dataset.a; out.push(o); });
+  return out;
+}
+function filtrarNos(box, termo) {
+  termo = termo.trim().toLowerCase();
+  box.querySelectorAll('li').forEach(li => li.hidden = false);
+  if (!termo) return;
+  [...box.querySelectorAll('li')].reverse().forEach(li => { const casa = (li.dataset.txt || '').includes(termo), filho = [...li.querySelectorAll(':scope > ul > li')].some(f => !f.hidden); li.hidden = !(casa || filho); });
+}
+function opcoesGravacao(atual) {
+  const ops = ['<option value="">Não grava aprendizados</option>'];
+  nosArvore.forEach(c => c.setores.forEach(s => s.setor && s.atribuicoes.forEach(a => { if (!a.atribuicao || !a.grava) return; const v = JSON.stringify({cofre: c.cofre, setor: s.setor, atribuicao: a.atribuicao}); const sel = atual && atual.cofre === c.cofre && atual.setor === s.setor && atual.atribuicao === a.atribuicao; ops.push(`<option value="${esc(v)}" ${sel ? 'selected' : ''}>${esc(c.nome + ' › ' + s.nome + ' › ' + a.nome)}</option>`); })));
+  return ops.join('');
+}
+async function formBot(b) {
+  await pegarNos();
+  const novo = !b;
+  let apps = [];
+  if (eu.papel === 'admin') { try { apps = (await api('/admin/clientes')).filter(c => c.ativo); } catch (e) {} }
+  modal(novo ? 'Novo bot' : 'Editar ' + b.nome, `<form class="uform" id="fb" novalidate>
+    <div class="two"><label class="fld">Nome<input id="fbn" value="${esc(b?.nome || '')}" placeholder="Ex.: Assistente de contas a pagar" required></label>
+    <label class="fld">Cliente<select id="fbc" class="btn">${Object.entries(CLIENTES).map(([k, v]) => `<option value="${k}" ${b?.cliente === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
+    <label class="fld" style="max-width:none">Descrição<input id="fbd" value="${esc(b?.descricao || '')}" placeholder="Para que serve este bot"></label>
+    ${eu.papel === 'admin' ? `<label class="fld" style="max-width:none">Tipo<select id="fbt" class="btn"><option value="normal">Normal: propostas do bot esperam aprovação</option><option value="admin" ${b?.tipo === 'admin' ? 'selected' : ''}>Admin: propostas do bot são aprovadas na hora</option></select></label>` : ''}
+    <div class="fld" style="max-width:none"><span style="font-size:13px;font-weight:600">O que o bot consome do Fóton</span>
+     <div class="inp"><input id="fbq" type="search" placeholder="Buscar cofre, setor, atribuição ou documento…"></div>
+     <div class="acesso" id="fbnos" style="max-height:340px">${arvoreNos(b?.consumo)}</div>
+     <span class="note">O bot só encontra no MCP e só recebe no manifesto o que estiver marcado. Marcar um nível inclui tudo abaixo dele, inclusive documentos novos.</span></div>
+    <label class="fld" style="max-width:none">Onde grava aprendizados<select id="fbg" class="btn">${opcoesGravacao(b?.gravacao)}</select></label>
+    ${eu.papel === 'admin' ? `<label class="fld" style="max-width:none">Aplicativo OAuth vinculado <span class="note">(opcional: para clientes que entram por login OAuth em vez da URL)</span><select id="fbo" class="btn"><option value="">Nenhum</option>${apps.map(c => `<option value="${esc(c.client_id)}" ${b?.oauth_client_id === c.client_id ? 'selected' : ''}>${esc(c.nome)} (${esc(c.client_id)})</option>`).join('')}</select></label>` : ''}
+    ${novo ? `<label class="fld" style="max-width:none">Instruções iniciais <span class="note">(o resto você completa depois em Editar instruções)</span><textarea id="fbi" rows="4" placeholder="Você apoia a equipe de ... Use sempre o Fóton para ..."></textarea></label>` : ''}
+    <p class="erro" id="fberr" role="alert"></p>
+    <div class="row"><button class="btn pri" type="submit">${novo ? 'Cadastrar e gerar URL' : 'Salvar'}</button><button class="btn" type="button" id="fbcancel">Cancelar</button></div>
+  </form>`);
+  const box = $('#fbnos');
+  const ajustar = () => { box.querySelectorAll('input').forEach(i => { i.disabled = false; }); box.querySelectorAll('input:checked').forEach(i => i.closest('li').querySelectorAll(':scope > ul input').forEach(f => { f.checked = true; f.disabled = true; })); };
+  box.addEventListener('change', ajustar); ajustar();
+  $('#fbq').oninput = e => filtrarNos(box, e.target.value);
+  $('#fbcancel').onclick = () => dlg.close();
+  $('#fb').onsubmit = async e => {
+    e.preventDefault(); $('#fberr').textContent = '';
+    const corpo = {nome: $('#fbn').value.trim(), descricao: $('#fbd').value.trim(), cliente: $('#fbc').value, consumo: lerNos(box), gravacao: $('#fbg').value ? JSON.parse($('#fbg').value) : null};
+    if ($('#fbt')) corpo.tipo = $('#fbt').value;
+    if ($('#fbo') && !novo) corpo.oauth_client_id = $('#fbo').value || null;
+    if (novo) corpo.definicao = {instrucoes: $('#fbi').value};
+    if (corpo.nome.length < 3) { $('#fberr').textContent = 'Dê um nome ao bot (mín. 3 caracteres).'; return; }
+    if (!corpo.consumo.length) { $('#fberr').textContent = 'Marque pelo menos um cofre, setor, atribuição ou documento.'; return; }
+    try {
+      const r = await api(novo ? '/bots' : '/bots/' + b.id, json(corpo, novo ? 'POST' : 'PATCH'));
+      if (novo) { mostrarUrl(r.url, r); abrirBot(r.id); } else { dlg.close(); toast('Cadastro salvo'); abrirBot(b.id); }
+    } catch (err) { $('#fberr').textContent = err.message; }
+  };
+}
+function formDefinicao(b) {
+  const d = b.definicao, adm = eu.papel === 'admin';
+  modal('Instruções de ' + b.nome, `<form class="uform" id="fd" novalidate>
+    <p class="note">${adm ? 'Como administrador, salvar publica uma versão nova na hora.' : 'Salvar envia uma proposta: um administrador aprova antes de chegar ao bot.'} Nunca coloque senhas, tokens ou chaves: o Fóton recusa.</p>
+    <label class="fld" style="max-width:none">Instruções<textarea id="fdi" rows="7">${esc(d.instrucoes)}</textarea></label>
+    <label class="fld" style="max-width:none">Regras <span class="note">(uma por linha)</span><textarea id="fdr" rows="5">${esc(d.regras.join('\n'))}</textarea></label>
+    <label class="fld" style="max-width:none">Autonomia<select id="fda" class="btn">${['consultar', 'sugerir', 'executar_com_aprovacao'].map(a => `<option ${d.autonomia === a ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
+    <label class="fld" style="max-width:none">Skills <span class="note">(JSON: lista de {"nome", "descricao", "conteudo"})</span><textarea id="fds" rows="6">${esc(JSON.stringify(d.skills, null, 2))}</textarea></label>
+    <label class="fld" style="max-width:none">O que mudou<input id="fdn" placeholder="Ex.: incluí a regra de feriado"></label>
+    <p class="erro" id="fderr" role="alert"></p>
+    <div class="row"><button class="btn pri" type="submit">${adm ? 'Publicar versão' : 'Enviar proposta'}</button><button class="btn" type="button" id="fdcancel">Cancelar</button></div>
+  </form>`);
+  $('#fdcancel').onclick = () => dlg.close();
+  $('#fd').onsubmit = async e => {
+    e.preventDefault(); $('#fderr').textContent = '';
+    let skills;
+    try { skills = JSON.parse($('#fds').value || '[]'); } catch (err) { $('#fderr').textContent = 'Skills: JSON inválido.'; return; }
+    const definicao = {...d, instrucoes: $('#fdi').value, regras: $('#fdr').value.split('\n').map(s => s.trim()).filter(Boolean), autonomia: $('#fda').value, skills};
+    try { const r = await api(`/bots/${b.id}/definicao`, json({definicao, nota: $('#fdn').value.trim()})); dlg.close(); toast(r.publicada ? 'Publicada a versão ' + r.versao : 'Proposta enviada para aprovação'); abrirBot(b.id); }
+    catch (err) { $('#fderr').textContent = err.message; }
+  };
+}
+$('#bnovo').onclick = () => formBot(null);
 
 route();
 }

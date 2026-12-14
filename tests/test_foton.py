@@ -99,7 +99,7 @@ def test_ferramentas_mcp(base, pasta):
     nomes = {t.name for t in asyncio.run(mcp.list_tools())}
     assert nomes == {
         "identidade", "estrutura_conhecimento", "buscar_conhecimento", "ler_documento", "listar_documentos",
-        "gravar_aprendizado",
+        "gravar_aprendizado", "meu_bot", "propor_melhoria_bot", "avisar_memoria_local",
     }
 
     _chamar(mcp, "gravar_aprendizado", {

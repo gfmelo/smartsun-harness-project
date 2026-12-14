@@ -18,6 +18,16 @@ def _bool(valor: str | None, padrao: bool) -> bool:
 
 
 MODOS_REGISTRO = ("fechado", "aprovacao", "aberto")
+# Quem pode usar o MCP: "bots" = só bots cadastrados no portal (padrão, v0.5);
+# "aberto" = também conexões OAuth de pessoas sem bot e tokens legados (FOTON_TOKENS).
+MODOS_MCP = ("bots", "aberto")
+
+
+def _modo_mcp(e) -> str:
+    modo = (e.get("FOTON_MCP_ACESSO") or "bots").strip().lower()
+    if modo not in MODOS_MCP:
+        raise ValueError(f"FOTON_MCP_ACESSO deve ser um de {', '.join(MODOS_MCP)} (veio '{modo}')")
+    return modo
 
 
 def _modo_registro(e) -> str:
@@ -42,6 +52,11 @@ class Bot:
     dono: str | None = None
     token_id: int | None = None
     escopos: frozenset[str] | None = None  # None = todos (stdio e tokens legados)
+    # Bot cadastrado no portal (v0.5): o que ele consome, além do limite por cofre.
+    # nos = (cofre, setor|None, atribuicao|None); documentos = ids. None nos dois = sem limite extra.
+    nos: tuple[tuple[str, str | None, str | None], ...] | None = None
+    documentos: frozenset[int] | None = None
+    bot_id: int | None = None
 
     @classmethod
     def do_acesso(cls, nome: str, acesso: list[dict] | None, **kw) -> "Bot":
@@ -59,6 +74,21 @@ class Bot:
 
     def pode(self, cofre: str | None) -> bool:
         return self.cofres is None or (cofre is not None and cofre in self.cofres)
+
+    @property
+    def restrito(self) -> bool:
+        """Leitura limitada à seleção de nós e documentos do cadastro do bot."""
+        return self.nos is not None or self.documentos is not None
+
+    def pode_ler(self, cofre: str | None, setor: str | None, atribuicao: str | None, documento_id: int) -> bool:
+        if not self.pode(cofre):
+            return False
+        if not self.restrito:
+            return True
+        if documento_id in (self.documentos or ()):
+            return True
+        return any(c == cofre and (s is None or s == setor) and (a is None or a == atribuicao)
+                   for c, s, a in self.nos or ())
 
     def pode_gravar(self, cofre: str | None, setor: str | None, atribuicao: str | None) -> bool:
         if not self.pode(cofre):
@@ -134,6 +164,8 @@ class Config:
     #   aprovacao = o aplicativo se registra sozinho, mas fica parado até um admin aprovar no portal
     #   aberto    = registrou, já pode pedir login (só para teste)
     oauth_registro: str = "fechado"
+    # Quem usa o MCP (ver MODOS_MCP). Padrão: só bots cadastrados no portal.
+    mcp_acesso: str = "bots"
     # Manutenção: tokens vencidos/revogados, pedidos e códigos velhos saem do banco a cada
     # `limpeza_horas`; a auditoria guarda `auditoria_dias` (0 = para sempre).
     limpeza_horas: int = 24
@@ -184,6 +216,7 @@ class Config:
             oauth_access_segundos=int(e.get("FOTON_OAUTH_ACCESS_SEGUNDOS", cls.oauth_access_segundos)),
             oauth_refresh_dias=int(e.get("FOTON_OAUTH_REFRESH_DIAS", cls.oauth_refresh_dias)),
             oauth_registro=_modo_registro(e),
+            mcp_acesso=_modo_mcp(e),
             limpeza_horas=int(e.get("FOTON_LIMPEZA_HORAS", cls.limpeza_horas)),
             auditoria_dias=int(e.get("FOTON_AUDITORIA_DIAS", cls.auditoria_dias)),
             modelo_offline=_bool(e.get("FOTON_MODELO_OFFLINE"), False),

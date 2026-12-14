@@ -27,7 +27,8 @@ ficam aqui nem no Git: ficam na VPS, em `conhecimento/`.
 | [Arquitetura](arquitetura.md) | Visão geral: componentes, rotas, processo único |
 | [Modelo de dados](modelo-de-dados.md) | Tabelas do SQLite, migrações, o que é guardado em hash |
 | [Busca e ingestão (RAG)](busca-e-ingestao.md) | Como os documentos viram trechos e como a busca híbrida funciona |
-| [Ferramentas MCP](ferramentas-mcp.md) | As 6 ferramentas que os bots usam e as regras de cada uma |
+| [Ferramentas MCP](ferramentas-mcp.md) | As 9 ferramentas que os bots usam e as regras de cada uma |
+| [Catálogo de bots](catalogo-de-bots.md) | Cadastro dos bots, URL do bot, manifesto, propostas e regra de ouro (v0.5) |
 | [Fluxo OAuth](fluxo-oauth.md) | Login dos bots com a conta da pessoa (PKCE, consentimento, tokens) |
 | [Portal web](portal-web.md) | Interface das pessoas: telas, API `/api/v1`, administração |
 | [Acesso e permissões](acesso-e-permissoes.md) | Cofre > setor > atribuição, papéis, quem lê e quem grava |

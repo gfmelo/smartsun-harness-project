@@ -32,6 +32,7 @@ from typing import Iterable, Sequence
 
 import sqlite_vec
 
+from .base_bots import BotsMixin
 from .embeddings import Embedder
 from .trechos import Trecho
 
@@ -47,6 +48,29 @@ def _agora() -> str:
 
 def hash_texto(texto: str) -> str:
     return hashlib.sha256(texto.encode("utf-8")).hexdigest()
+
+
+Selecao = tuple  # (nos, documentos): ver clausula_selecao
+
+
+def clausula_selecao(selecao, alias: str = "d.") -> tuple[str, list]:
+    """Filtro SQL da seleção de um bot cadastrado: nós (cofre, setor?, atribuição?) e ids de
+    documentos. None = sem filtro; seleção vazia = nada."""
+    if selecao is None:
+        return "", []
+    nos, documentos = selecao
+    partes, args = [], []
+    for c, st, at in nos or ():
+        cond, a = [f"{alias}cofre=?"], [c]
+        if st:
+            cond.append(f"{alias}setor=?"); a.append(st)
+        if at:
+            cond.append(f"{alias}atribuicao=?"); a.append(at)
+        partes.append("(" + " AND ".join(cond) + ")"); args += a
+    ids = sorted(documentos or ())
+    if ids:
+        partes.append(f"{alias}id IN ({','.join('?' * len(ids))})"); args += ids
+    return (" AND (" + " OR ".join(partes) + ")" if partes else " AND 0"), args
 
 
 def normalizar(nome: str | None) -> str | None:
@@ -93,7 +117,7 @@ class Documento:
     trechos: int = 0
 
 
-class Base:
+class Base(BotsMixin):
     def __init__(self, caminho: Path | str, embedder: Embedder, *, max_embeddings_simultaneos: int = 2):
         if str(caminho) == ":memory:":
             raise ValueError("Use um arquivo: conexões de leitura separadas não enxergam um banco em memória")
@@ -281,6 +305,8 @@ class Base:
                 db.execute("ALTER TABLE oauth_clientes ADD COLUMN aprovado_em TEXT")
                 db.execute("ALTER TABLE oauth_clientes ADD COLUMN aprovado_por TEXT")
 
+            self._criar_esquema_bots(db)
+
             modelo = self._meta("modelo")
             if modelo is not None and modelo != self.embedder.nome:
                 raise RuntimeError(
@@ -439,6 +465,7 @@ class Base:
         atribuicao: str | None = None,
         status_aceitos: tuple[str, ...] = (STATUS_APROVADO, STATUS_PENDENTE),
         origem: str | None = None,
+        selecao: Selecao | None = None,
     ) -> list[Resultado]:
         """Busca híbrida. `cofres=None` busca em todos; lista vazia não busca em nenhum."""
         cofres_l = None if cofres is None else sorted({c for c in (normalizar(c) for c in cofres) if c})
@@ -447,6 +474,8 @@ class Base:
         setor, atribuicao = normalizar(setor), normalizar(atribuicao)
         filtrado = bool(setor or atribuicao or origem or len(status_aceitos) < 2)
         candidatos = max(limite * (10 if filtrado else 5), 30)
+        if selecao is not None:
+            candidatos = max(candidatos, limite * 40, 200)  # seleção estreita: busca mais fundo
         k = 60  # constante padrão do Reciprocal Rank Fusion
         rrf: dict[int, float] = {}
 
@@ -467,7 +496,7 @@ class Base:
                 "JOIN documentos d ON d.id=t.documento_id WHERE trechos_fts MATCH ?"
             )
             args: list = [" OR ".join(f'"{t}"' for t in termos)]
-            sql, args = self._filtros(sql, args, cofres_l, setor, atribuicao, status_aceitos, origem)
+            sql, args = self._filtros(sql, args, cofres_l, setor, atribuicao, status_aceitos, origem, selecao)
             fts_rows = self._ler(sql + " ORDER BY f.rank LIMIT ?", (*args, candidatos))
 
         for pos, r in enumerate(vec_rows):
@@ -483,7 +512,7 @@ class Base:
             f"d.origem, d.status FROM trechos t JOIN documentos d ON d.id = t.documento_id "
             f"WHERE t.id IN ({','.join('?' * len(ids))})"
         )
-        sql, args = self._filtros(sql, list(ids), cofres_l, setor, atribuicao, status_aceitos, origem)
+        sql, args = self._filtros(sql, list(ids), cofres_l, setor, atribuicao, status_aceitos, origem, selecao)
         por_id = {r["id"]: r for r in self._ler(sql, args)}
         saida: list[Resultado] = []
         for tid in ids:
@@ -511,7 +540,10 @@ class Base:
         return saida
 
     @staticmethod
-    def _filtros(sql, args, cofres, setor, atribuicao, status_aceitos, origem):
+    def _filtros(sql, args, cofres, setor, atribuicao, status_aceitos, origem, selecao=None):
+        extra, extra_args = clausula_selecao(selecao)
+        sql += extra
+        args += extra_args
         if cofres is not None:
             sql += f" AND d.cofre IN ({','.join('?' * len(cofres))})"
             args += cofres
@@ -553,12 +585,14 @@ class Base:
         atribuicao: str | None = None,
         origem: str | None = None,
         status: str | None = None,
+        selecao: Selecao | None = None,
     ) -> list[Documento]:
         sql = (
             "SELECT d.*, (SELECT COUNT(*) FROM trechos t WHERE t.documento_id=d.id) AS n "
             "FROM documentos d WHERE 1=1"
         )
-        args: list = []
+        extra, args = clausula_selecao(selecao)
+        sql += extra
         if cofres is not None:
             cofres_l = [normalizar(c) for c in cofres]
             sql += f" AND d.cofre IN ({','.join('?' * len(cofres_l))})" if cofres_l else " AND 0"
@@ -576,14 +610,15 @@ class Base:
         sql += " ORDER BY d.cofre, d.setor, d.atribuicao, d.titulo"
         return [self._doc(r) for r in self._ler(sql, args)]
 
-    def estrutura(self, cofres: Iterable[str] | None = None) -> list[dict]:
+    def estrutura(self, cofres: Iterable[str] | None = None, selecao: Selecao | None = None) -> list[dict]:
         """Árvore cofre > setor > atribuição com a contagem de documentos."""
         sql = (
             "SELECT cofre, setor, atribuicao, COUNT(*) AS documentos, "
             "SUM(origem='aprendizado' AND status='pendente') AS pendentes "
-            "FROM documentos WHERE status != 'rejeitado'"
+            "FROM documentos d WHERE status != 'rejeitado'"
         )
-        args: list = []
+        extra, args = clausula_selecao(selecao)
+        sql += extra
         if cofres is not None:
             cofres_l = [normalizar(c) for c in cofres]
             sql += f" AND cofre IN ({','.join('?' * len(cofres_l))})" if cofres_l else " AND 0"

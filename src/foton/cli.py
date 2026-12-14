@@ -48,13 +48,29 @@ def diagnostico(config: Config) -> list[str]:
         alerta("FOTON_COOKIE_SEGURO=false: cookie da sessão anda sem HTTPS")
     if config.oauth_registro == "aberto":
         alerta("FOTON_OAUTH_REGISTRO=aberto: qualquer aplicativo se registra e já pode pedir login")
-    if config.tokens:
+    if config.mcp_acesso == "aberto":
+        alerta("FOTON_MCP_ACESSO=aberto: conexões OAuth sem bot cadastrado e tokens legados usam o MCP")
+    elif config.tokens:
+        linhas.append("FOTON_TOKENS preenchido, mas ignorado: FOTON_MCP_ACESSO=bots aceita só bots cadastrados")
+    if config.tokens and config.mcp_acesso == "aberto":
         alerta("FOTON_TOKENS preenchido: tokens fixos (modo legado) dão acesso sem login de pessoa")
     if config.estrutura and not config.estrutura.exists():
         alerta(f"FOTON_ESTRUTURA aponta para {config.estrutura}, que não existe")
     if config.modelo_embeddings == "hash":
         alerta("FOTON_MODELO_EMBEDDINGS=hash: só para testes, a busca não entende significado")
     return linhas
+
+
+class EsconderTokenDoBot(logging.Filter):
+    """O token da URL do bot vai no caminho (/b/ftb_...): não deixa ele chegar ao log de acesso."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        from .api_bots import esconder_token
+
+        if record.args:
+            record.args = tuple(esconder_token(a) if isinstance(a, str) else a for a in record.args)
+        record.msg = esconder_token(str(record.msg))
+        return True
 
 
 def iniciar_limpeza(config: Config, base: Base) -> None:
@@ -176,6 +192,7 @@ def main(argv: list[str] | None = None) -> int:
             from .servidor import criar_app_http
 
             iniciar_limpeza(config, base)
+            logging.getLogger("uvicorn.access").addFilter(EsconderTokenDoBot())
             uvicorn.run(criar_app_http(config, base), host=config.host, port=config.porta, proxy_headers=True)
         return 0
 

@@ -91,3 +91,12 @@ foton auditoria
 ```
 
 No portal, cada pessoa vê e revoga as próprias conexões; o admin vê todas.
+
+## v0.5: MCP só para bots cadastrados
+
+Com `FOTON_MCP_ACESSO=bots` (padrão desde a v0.5), um token OAuth só vale em `/mcp` se o aplicativo
+(`client_id`) estiver vinculado a um bot ativo no portal (aba Bots, Editar cadastro, campo
+"Aplicativo OAuth vinculado", só admin). O bot então lê o que a pessoa que autorizou lê, limitado
+aos nós do cadastro. A alternativa sem OAuth é a URL do bot. Ver
+[Catálogo de bots](cofre-tecnico/catalogo-de-bots.md).
+

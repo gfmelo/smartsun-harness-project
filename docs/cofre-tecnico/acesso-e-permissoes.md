@@ -72,6 +72,12 @@ Pela CLI: `foton usuario criar <email> --nome ... --acesso administrativo/financ
 | Legado (`FOTON_TOKENS`) | cofres listados no `.env` (ou todos) | qualquer lugar desses cofres |
 | stdio local | tudo | tudo |
 
+## Bots cadastrados (v0.5)
+
+Com `FOTON_MCP_ACESSO=bots` (padrão) só bots cadastrados no portal usam o MCP. O bot lê o que a
+pessoa lê, **limitado aos nós escolhidos no cadastro**, e grava só na atribuição do cadastro.
+Detalhes em [Catálogo de bots](catalogo-de-bots.md).
+
 ## Lacunas
 
 - Não há verificação de que a atribuição gravada existe na estrutura declarada: um bot de admin

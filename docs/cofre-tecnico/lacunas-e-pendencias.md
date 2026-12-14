@@ -22,6 +22,8 @@ Lista viva. Quem resolve um item tira daqui e atualiza a nota correspondente.
 | 1 | Quem revisa os aprendizados dos bots, com que frequência, e se o pendente deve aparecer na busca (`FOTON_APRENDIZADO_EXIGE_REVISAO`) | G |
 | 2 | Levar o código para a `main` (PR) ou manter um branch de deploy | G |
 | 3 | Domínio público (ex.: `foton.<dominio-da-empresa>`) e data do deploy na HostGator | G |
+| 4b | Formatos reais do OpenBot e do GrokBot para os adaptadores (onde ficam instruções, skills e MCP; recarga; como desligar a memória local) | G |
+| 4c | Quem roda o atualizador diário no lado do bot (o próprio cliente lendo a URL ou um script `foton-sync`) | G |
 | 4 | Ativar o backup da VPS no painel da HostGator | G |
 | 5 | Levar o cache do modelo da WSL para a VPS (recomendado) ou criar um token de leitura do Hugging Face | G |
 | 6 | Grok Bot suporta OAuth em MCP remoto? (OpenBot suporta, com registro dinâmico + aprovação) | G |

@@ -23,8 +23,9 @@ Cada chamada resolve um `Bot` com o acesso **daquele momento**:
 
 | Origem | Acesso |
 |---|---|
-| Access token OAuth | acesso atual da pessoa dona da conexão (`Bot.do_acesso`); nome `"<cliente> (<email>)"`; escopos da conexão |
-| Token legado de `FOTON_TOKENS` | cofres do `.env`, grava em qualquer lugar desses cofres, todos os escopos |
+| Token da URL do bot (`ftb_...`) ou OAuth de aplicativo vinculado a bot | acesso atual da pessoa limitado ao consumo do cadastro (`catalogo.bot_restrito`); nome `bot:<chave>`. Ver [Catálogo de bots](catalogo-de-bots.md) |
+| Access token OAuth sem bot (só com `FOTON_MCP_ACESSO=aberto`) | acesso atual da pessoa dona da conexão (`Bot.do_acesso`); nome `"<cliente> (<email>)"`; escopos da conexão |
+| Token legado de `FOTON_TOKENS` (só com `FOTON_MCP_ACESSO=aberto`) | cofres do `.env`, grava em qualquer lugar desses cofres, todos os escopos |
 | stdio (sem cabeçalho) | `BOT_LOCAL`: tudo, sem limites (uso local) |
 
 Usuário desativado ou conexão revogada → `PermissionError` na próxima chamada.
@@ -39,6 +40,9 @@ Usuário desativado ou conexão revogada → `PermissionError` na próxima chama
 | `ler_documento(documento_id)` | leitura | `conhecimento:ler` | Documento completo; rejeitados e cofres sem acesso respondem "não encontrado" |
 | `listar_documentos(cofre?, setor?, atribuicao?, origem?)` | leitura | `conhecimento:ler` | Lista sem os rejeitados |
 | `gravar_aprendizado(titulo, conteudo, setor, atribuicao?, cofre?, tags?, fonte?)` | escrita | `conhecimento:propor` | Cria documento `aprendizado` com status `pendente` |
+| `meu_bot()` | leitura | bot cadastrado | Definição publicada, `papel_da_pessoa`, regra de ouro, consumo e documentos |
+| `propor_melhoria_bot(titulo, descricao, definicao?)` | escrita | bot cadastrado + `conhecimento:propor` | Proposta de mudança da própria definição; bot `admin` de dono admin é aprovado na hora |
+| `avisar_memoria_local(resumo)` | escrita | bot cadastrado | Registra na auditoria (`bot.memoria_local`) um pedido de memória local |
 
 O escopo `conhecimento:ler` é exigido pelo SDK em toda chamada a `/mcp`
 (`required_scopes`). `conhecimento:propor` é conferido dentro de `gravar_aprendizado`.

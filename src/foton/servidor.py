@@ -7,6 +7,9 @@ Ferramentas expostas aos bots:
   - ler_documento        : texto completo de um documento
   - listar_documentos    : o que existe na base
   - gravar_aprendizado   : o bot registra algo novo que aprendeu
+  - meu_bot              : (bot cadastrado) definição publicada, regra de ouro e o que ele consome
+  - propor_melhoria_bot  : (bot cadastrado) proposta de melhoria da própria definição
+  - avisar_memoria_local : (bot cadastrado) registra que alguém pediu memória local (regra de ouro)
 
 Aprovar/rejeitar aprendizados e ingerir documentos ficam só na linha de
 comando (foton ...), fora do alcance dos bots.
@@ -29,6 +32,8 @@ from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
 from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
 
+from . import catalogo
+from .api_bots import criar_api_bots, reescrever_mcp_do_bot
 from .auth import LimitePorBot, bot_do_token
 from .base import STATUS_APROVADO, STATUS_PENDENTE, STATUS_REJEITADO, Base, normalizar
 from .config import BOT_LOCAL, Bot, Config
@@ -47,6 +52,8 @@ ainda não revisados por uma pessoa: use com cautela. Quando descobrir algo
 novo e útil (uma exceção, um atalho, uma correção), registre com
 gravar_aprendizado.
 """
+
+INSTRUCOES = INSTRUCOES + "\n" + catalogo.REGRA_DE_OURO + "\n"
 
 
 def _slug(texto: str) -> str:
@@ -112,6 +119,13 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
                 return bot
             return BOT_LOCAL  # stdio: uso local, sem restrição
         claims = tok.claims or {}
+        if claims.get("bot_id"):  # bot cadastrado no portal (URL do bot ou OAuth vinculado)
+            cadastro = base.bot(claims["bot_id"])
+            bot = catalogo.bot_do_cadastro(base, cadastro, tok.subject, token_id=claims.get("conexao_id"),
+                                           escopos=frozenset(tok.scopes)) if cadastro else None
+            if bot is None:
+                raise PermissionError("bot pausado, arquivado ou dono desativado")
+            return bot
         if "legado" in claims:
             bot = next((b for b in config.tokens.values() if b.nome == claims["legado"]), None)
             if bot is None:
@@ -124,6 +138,17 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
         nome = f"{cliente['nome'] if cliente else tok.client_id} ({u['email']})"
         return Bot.do_acesso(nome, u["acesso"], dono=u["email"], token_id=claims.get("conexao_id"),
                              escopos=frozenset(tok.scopes))
+
+    def _selecao(bot: Bot):
+        return (bot.nos, bot.documentos) if bot.restrito else None
+
+    def _cadastro(bot: Bot) -> dict:
+        if bot.bot_id is None:
+            raise PermissionError("Ferramenta só para bots cadastrados no portal do Fóton")
+        c = base.bot(bot.bot_id)
+        if not c:
+            raise PermissionError("bot não encontrado")
+        return c
 
     def _cofres(bot: Bot, cofre: str | None) -> list[str] | None:
         """Cofres em que a operação pode atuar (None = todos)."""
@@ -142,6 +167,7 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
         return {
             "bot": bot.nome,
             "dono": bot.dono,
+            "papel_da_pessoa": catalogo.papel_da_pessoa(base, bot.dono),
             "cofres_leitura": "todos" if bot.cofres is None else sorted(bot.cofres),
             "gravacao": bot.escopo_texto(),
             "escopos": "todos" if bot.escopos is None else sorted(bot.escopos),
@@ -151,7 +177,8 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
     def estrutura_conhecimento(ctx: Context | None = None) -> list[dict[str, Any]]:
         """Mostra como o conhecimento está organizado: cofres > setores > atribuições,
         com o número de documentos em cada um. Só aparecem os cofres a que você tem acesso."""
-        return base.estrutura(_cofres(_bot(ctx), None))
+        bot = _bot(ctx)
+        return base.estrutura(_cofres(bot, None), selecao=_selecao(bot))
 
     @mcp.tool(annotations=ToolAnnotations(read_only_hint=True))
     def buscar_conhecimento(
@@ -173,13 +200,14 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
             limite: quantos trechos devolver (1 a 20).
             incluir_pendentes: inclui aprendizados de bots ainda não revisados.
         """
-        cofres = _cofres(_bot(ctx), cofre)
+        bot = _bot(ctx)
+        cofres = _cofres(bot, cofre)
         status = (STATUS_APROVADO, STATUS_PENDENTE) if incluir_pendentes else (STATUS_APROVADO,)
         if config.aprendizado_exige_revisao:
             status = (STATUS_APROVADO,)
         resultados = base.buscar(
             pergunta, limite=max(1, min(limite, 20)), cofres=cofres, setor=setor,
-            atribuicao=atribuicao, status_aceitos=status,
+            atribuicao=atribuicao, status_aceitos=status, selecao=_selecao(bot),
         )
         return [_resultado(r) for r in resultados]
 
@@ -187,7 +215,10 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
     def ler_documento(documento_id: int, ctx: Context | None = None) -> dict[str, Any]:
         """Devolve o texto completo de um documento da base (use o documento_id da busca)."""
         achado = base.obter(documento_id)
-        if achado is None or not _bot(ctx).pode(achado[0].cofre) or achado[0].status == STATUS_REJEITADO:
+        bot = _bot(ctx)
+        if achado is None or achado[0].status == STATUS_REJEITADO or not bot.pode_ler(
+            achado[0].cofre, achado[0].setor, achado[0].atribuicao, achado[0].id
+        ):
             raise ValueError(f"Documento {documento_id} não encontrado")
         doc, conteudo = achado
         return {
@@ -218,7 +249,9 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
             cofre, setor, atribuicao: filtros opcionais da hierarquia.
             origem: "documento" (escrito pela equipe) ou "aprendizado" (gravado por bot). Opcional.
         """
-        docs = base.listar(cofres=_cofres(_bot(ctx), cofre), setor=setor, atribuicao=atribuicao, origem=origem)
+        bot = _bot(ctx)
+        docs = base.listar(cofres=_cofres(bot, cofre), setor=setor, atribuicao=atribuicao, origem=origem,
+                           selecao=_selecao(bot))
         return [
             {
                 "documento_id": d.id,
@@ -316,6 +349,63 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
             "relacionados": [{"documento_id": i, "titulo": t} for i, t in relacionados.items()],
         }
 
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=True))
+    def meu_bot(ctx: Context | None = None) -> dict[str, Any]:
+        """Sua definição publicada no Fóton (instruções, regras, skills), a regra de ouro e o
+        conhecimento que você consome. Siga sempre esta versão; ela muda só pelo portal."""
+        bot = _bot(ctx)
+        c = _cadastro(bot)
+        versao = base.bot_versao(c["id"])
+        return {
+            "bot": {k: c[k] for k in ("chave", "nome", "descricao", "tipo", "cliente")},
+            "versao": c["versao"],
+            "papel_da_pessoa": catalogo.papel_da_pessoa(base, bot.dono),
+            "regra_de_ouro": catalogo.REGRA_DE_OURO,
+            "definicao": versao["definicao"] if versao else catalogo.DEFINICAO_INICIAL,
+            "consumo": c["consumo"],
+            "gravacao": c["gravacao"],
+            "documentos": catalogo.documentos_do_bot(base, c, bot),
+        }
+
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False))
+    def propor_melhoria_bot(
+        titulo: str,
+        descricao: str,
+        definicao: dict[str, Any] | None = None,
+        ctx: Context | None = None,
+    ) -> dict[str, Any]:
+        """Propõe uma melhoria na SUA definição (instruções, regras, skills). Uma pessoa revisa no
+        portal; bots do tipo admin têm a proposta aprovada na hora. Use também quando alguém pedir
+        para você guardar uma instrução nova: em vez de memória local, proponha aqui.
+
+        Args:
+            titulo: resumo curto da melhoria.
+            descricao: o que mudar e por quê (mín. 20 caracteres se não enviar definicao).
+            definicao: opcional, a definição COMPLETA proposta (mesmo formato de meu_bot().definicao).
+        """
+        bot = _bot(ctx)
+        c = _cadastro(bot)
+        if bot.escopos is not None and ESCOPO_PROPOR not in bot.escopos:
+            raise PermissionError("Esta conexão não tem o escopo conhecimento:propor")
+        return catalogo.registrar_proposta(base, c, titulo=titulo, descricao=descricao, definicao=definicao,
+                                           autor=f"bot:{c['chave']}", origem="bot")
+
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False))
+    def avisar_memoria_local(resumo: str, ctx: Context | None = None) -> dict[str, Any]:
+        """Registre aqui quando alguém pedir para você guardar memória ou instruções locais (fora do
+        Fóton). O pedido vai para o registro de auditoria do portal. Não inclua dados pessoais.
+
+        Args:
+            resumo: o que a pessoa pediu para guardar, em uma ou duas frases.
+        """
+        bot = _bot(ctx)
+        c = _cadastro(bot)
+        texto = (resumo or "").strip()[:500]
+        if len(texto) < 5:
+            raise ValueError("Escreva um resumo curto do pedido")
+        base.auditar(f"bot:{c['chave']}", "bot.memoria_local", f"bot:{c['chave']}", {"resumo": texto, "pessoa": bot.dono})
+        return {"registrado": True, "orientacao": "Oriente a pessoa a subir a informação no portal do Fóton."}
+
     @mcp.custom_route("/saude", methods=["GET"])
     async def saude(_: Request) -> JSONResponse:
         return JSONResponse({"ok": True, "versao": __version__})
@@ -343,12 +433,21 @@ def criar_app_http(config: Config, base: Base):
     app = mcp.streamable_http_app(host=config.host, transport_security=seguranca)
     bots = LimitePorBot(app, config.requisicoes_por_minuto)
     portal = criar_portal(config, base)
+    api_bots = criar_api_bots(config, base)
 
     async def despachar(scope, receive, send):
-        """Portal (pessoas, cookie) em /, /api/v1 e /portal; o resto (/mcp, OAuth, /saude)
-        segue para o app do MCP. O lifespan vai sempre ao app do MCP, que mantém o
-        gerenciador de sessões."""
-        if scope["type"] == "http" and e_rota_do_portal(scope.get("path", "")):
+        """Portal (pessoas, cookie) em /, /api/v1 e /portal; URL dos bots em /b/<token>
+        (manifesto, pacote, propostas) e /b/<token>/mcp (MCP com o token da URL); o resto
+        (/mcp, OAuth, /saude) segue para o app do MCP. O lifespan vai sempre ao app do MCP,
+        que mantém o gerenciador de sessões."""
+        caminho = scope.get("path", "") if scope["type"] == "http" else ""
+        if caminho.startswith("/b/"):
+            novo = reescrever_mcp_do_bot(scope)
+            if novo is not None:
+                await bots(novo, receive, send)
+            else:
+                await api_bots(scope, receive, send)
+        elif e_rota_do_portal(caminho):
             await portal(scope, receive, send)
         else:
             await bots(scope, receive, send)

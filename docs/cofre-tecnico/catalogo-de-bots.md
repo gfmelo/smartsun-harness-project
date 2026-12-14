@@ -1,0 +1,82 @@
+---
+id: catalogo-de-bots
+titulo: Catálogo de bots (URL do bot, manifesto, propostas)
+tipo: referencia
+status: publicado
+versao_foton: "0.5"
+atualizado_em: "2026-12-14"
+fontes: [src/foton/catalogo.py, src/foton/base_bots.py, src/foton/api_bots.py, src/foton/portal.py, src/foton/oauth.py, src/foton/servidor.py, src/foton/portal_web/app.js]
+relacionados: [acesso-e-permissoes, ferramentas-mcp, modelo-de-dados, portal-web, seguranca]
+tags: [bots, catalogo, manifesto, propostas, regra-de-ouro]
+---
+
+# Catálogo de bots
+
+Desde a v0.5 o Fóton é o cadastro oficial dos bots da SmartSun (decisão do Glaucio,
+14/dez/2026, [ADR 0010](decisoes/0010-catalogo-de-bots-e-mcp-so-para-bots.md)). Uma pessoa cadastra
+o bot no portal (aba **Bots**), escolhe o que ele consome do Fóton e recebe uma **URL do bot**.
+Ela entrega essa URL ao OpenBot ou ao GrokBot. Pela URL o bot baixa instruções, regras, skills e
+o endereço do MCP, e envia propostas de melhoria. Só bots cadastrados usam o MCP.
+
+## Fluxo
+
+1. **Cadastro** (qualquer pessoa logada): nome, cliente (`openbot`, `grokbot`, `outro`), o que o bot
+   consome (seletor de nós: cofre, setor, atribuição ou documento, com busca) e onde grava aprendizados
+   (uma atribuição em que a pessoa pode gravar, ou nenhuma). Só admin cria bot do tipo `admin`.
+2. **URL**: `https://<host>/b/ftb_<43 caracteres>` (256 bits). Aparece uma vez só; o banco guarda o sha256.
+   "Gerar URL nova" derruba a anterior na hora; "Revogar URL" derruba tudo.
+3. **Uso diário** (o cliente): `GET /b/<token>` com `If-None-Match`; `304` quando nada mudou. Se mudou,
+   `GET /b/<token>/pacote?cliente=...`, aplica, e informa em `POST /b/<token>/estado`.
+4. **MCP**: `/b/<token>/mcp` (o token da URL vira `Authorization: Bearer` antes de chegar ao SDK)
+   ou `Authorization: Bearer ftb_...` em `/mcp`.
+5. **Propostas**: `POST /b/<token>/propostas` ou ferramenta `propor_melhoria_bot`. Admin aprova ou
+   rejeita no portal; aprovar com definição publica uma versão nova. Bot `admin` com dono `admin`:
+   aprovada na hora (`ator = automatico`, auditado). Pessoa não admin editando no portal também gera proposta.
+
+## O que o bot enxerga
+
+`catalogo.bot_restrito`: o acesso **atual** da pessoa (dono da URL, ou quem autorizou por OAuth um
+aplicativo vinculado), limitado ao consumo do cadastro. A seleção vira um filtro SQL
+(`base.clausula_selecao`) em `buscar`, `listar` e `estrutura`, e `Bot.pode_ler` em `ler_documento`.
+Marcar um nível inclui tudo abaixo, inclusive documentos novos. Grava só na atribuição do cadastro,
+e só se a pessoa ainda puder gravar lá. Dono desativado, bot pausado ou arquivado: o bot para.
+
+## Manifesto
+
+`catalogo.montar_manifesto`: `formato`, `bot`, `papel_da_pessoa`, `versao`, `lastUpdate`,
+`regra_de_ouro`, `definicao` publicada, `conhecimento` (consumo, gravação e a lista de documentos
+com data), `mcp.url`, `endpoints`, `proxima_consulta_segundos` (86400) e `hash`
+(sha256 do resto). O hash muda quando muda a definição, o cadastro ou qualquer documento consumido.
+
+## Definição e versões
+
+Definição neutra validada por `catalogo.validar_definicao`: `instrucoes`, `regras`, `skills`
+(`nome`, `descricao`, `conteudo`), `autonomia`, `modelo`, `observacoes`. Campos desconhecidos e
+valores com cara de segredo (`sk-`, `xai-`, `ghp_`, `ftb_`, `Bearer`, chave privada, chaves com
+`token`/`senha`/`api_key` em `modelo`) são recusados. Versões são imutáveis; reverter cria uma versão
+nova com o conteúdo antigo.
+
+## Regra de ouro
+
+Decisão do Glaucio (14/dez): toda memória do bot vem do Fóton. O texto (`catalogo.REGRA_DE_OURO`) vai
+no manifesto, no `AGENTS.md` de todo pacote, nas instruções do servidor MCP e em `meu_bot`. Quando
+alguém pede memória local: se `papel_da_pessoa` é `admin`, o bot pergunta se já quer subir a instrução
+(e envia por `propor_melhoria_bot`); senão, alerta que foge do padrão e orienta o portal. Em ambos os
+casos registra com `avisar_memoria_local` (auditoria `bot.memoria_local`).
+
+**Limite:** o Fóton só instrui o bot. Impedir que o cliente grave memória local depende de configurar
+o cliente. [SUPOSIÇÃO] `papel_da_pessoa` é o da conta por trás da conexão; num bot usado por várias
+pessoas, o bot não sabe quem está digitando.
+
+## Adaptadores por cliente
+
+`catalogo.RENDERIZADORES`. [SUPOSIÇÃO] OpenBot e GrokBot recebem o mesmo pacote genérico: `AGENTS.md`
+(regra de ouro, instruções, regras, autonomia, conhecimento), `skills/<nome>/SKILL.md` e `mcp.json`.
+`MEMORIA_LOCAL` diz o que desligar em cada cliente, também como suposição. `neutro` devolve o manifesto.
+Trocar o formato de um cliente é mexer só nesse dicionário.
+
+## Lacunas
+
+- Formatos reais do OpenBot e do GrokBot (onde ficam instruções, skills e MCP; se recarregam sozinhos).
+- Não há atualizador do lado do cliente: o cliente precisa saber ler a URL, ou um script `foton-sync`.
+- O limite de requisições da URL é por IP e em memória (como o resto do Fóton).

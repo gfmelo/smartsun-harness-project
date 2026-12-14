@@ -15,6 +15,16 @@ tags: [versoes, changelog]
 Versões lógicas do projeto. Desde a v0.4 o número do pacote (`pyproject.toml` e `__init__.py`)
 acompanha a versão lógica.
 
+## v0.5.0 (em desenvolvimento, 14/dez/2026): catálogo de bots
+
+- Aba **Bots** no portal: cadastro com seletor de nós (cofre, setor, atribuição, documento), URL do bot
+  (`/b/<token>`), versões com reversão, propostas de melhoria com aprovação do admin (automática para bot `admin`).
+- URL do bot: manifesto com ETag/304, pacote por cliente (formato do OpenBot e do GrokBot ainda suposto),
+  estado, propostas e MCP em `/b/<token>/mcp`.
+- `FOTON_MCP_ACESSO=bots` (padrão): só bots cadastrados usam o MCP. Ferramentas novas `meu_bot`,
+  `propor_melhoria_bot` e `avisar_memoria_local`. Regra de ouro da memória em todo bot.
+- Ao atualizar: conexões OAuth sem bot vinculado e `FOTON_TOKENS` param de acessar o MCP ([ADR 0010](decisoes/0010-catalogo-de-bots-e-mcp-so-para-bots.md)).
+
 ## v0.4.0 (13/dez/2026): preparação do deploy na HostGator
 
 - Registro dinâmico de aplicativos com aprovação do admin: `FOTON_OAUTH_REGISTRO=fechado|aprovacao|aberto`

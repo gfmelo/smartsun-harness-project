@@ -29,7 +29,7 @@ def ambiente(tmp_path: Path):
     base.salvar_usuario("admin@x.com", "Admin", "x")  # primeiro usuário: admin
     base.salvar_usuario("renata@x.com", "Renata", "x", acesso=["administrativo/financeiro/contas-a-pagar"])
     base.salvar_oauth_cliente("foton-claude-code", "Claude Code", [REDIRECT])
-    config = Config(modelo_embeddings="hash", url_publica="https://foton.teste", tokens=ler_tokens("legado:tok-legado"),
+    config = Config(modelo_embeddings="hash", url_publica="https://foton.teste", tokens=ler_tokens("legado:tok-legado"), mcp_acesso="aberto",
                     hosts_permitidos=["foton.teste"])
     with TestClient(criar_app_http(config, base), base_url="https://foton.teste") as cliente:
         yield cliente, base

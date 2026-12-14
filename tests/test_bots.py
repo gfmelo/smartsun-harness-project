@@ -1,0 +1,297 @@
+"""Catálogo de bots (v0.5): cadastro no portal, URL do bot, manifesto, MCP só para bots
+cadastrados, seleção de nós, propostas e regra de ouro."""
+
+import json
+import logging
+from pathlib import Path
+
+import pytest
+from starlette.testclient import TestClient
+
+from foton.api_bots import esconder_token
+from foton.base import Base
+from foton.catalogo import REGRA_DE_OURO, validar_definicao
+from foton.config import Config, ler_tokens
+from foton.embeddings import HashEmbedder
+from foton.portal import hash_senha
+from foton.servidor import criar_app_http
+from foton.trechos import dividir
+
+
+@pytest.fixture
+def ambiente(tmp_path: Path):
+    base = Base(tmp_path / "b.db", HashEmbedder())
+    docs = {}
+    for caminho, titulo, cofre, setor, atr, texto in [
+        ("a.md", "Contas a pagar diário", "administrativo", "financeiro", "contas-a-pagar",
+         "Pagar boletos autorizados no Bradesco e dar baixa no Omie."),
+        ("b.md", "Conciliação bancária", "administrativo", "financeiro", "conciliacao-bancaria",
+         "Conciliar extrato do Bradesco com lançamentos do Omie toda manhã."),
+        ("c.md", "Entrada de notas", "administrativo", "fiscal", "entrada-de-notas",
+         "Lançar notas fiscais de entrada recebidas por e-mail no Omie."),
+        ("d.md", "Proposta padrão", "comercial", "vendas", "propostas", "Modelo de proposta comercial do Bradesco."),
+    ]:
+        md = f"# {titulo}\n\n{texto}"
+        docs[titulo], _ = base.salvar_documento(caminho=caminho, titulo=titulo, conteudo=md, trechos=dividir(md),
+                                                cofre=cofre, setor=setor, atribuicao=atr)
+    base.salvar_usuario("adm@exemplo.com", "Adm", hash_senha("senha-admin-123"), papel="admin")
+    base.salvar_usuario("ana@exemplo.com", "Ana", hash_senha("senha-forte-123"),
+                        acesso=["administrativo/financeiro/contas-a-pagar"])
+    config = Config(modelo_embeddings="hash", url_publica="https://foton.teste", hosts_permitidos=["foton.teste"],
+                    tokens=ler_tokens("legado:tok-legado"))
+    with TestClient(criar_app_http(config, base), base_url="https://foton.teste") as cliente:
+        yield cliente, base, docs
+
+
+def _entrar(cliente, email="ana@exemplo.com", senha="senha-forte-123"):
+    assert cliente.post("/api/v1/sessao", json={"email": email, "senha": senha}).status_code == 200
+
+
+def _sair(cliente):
+    cliente.delete("/api/v1/sessao")
+
+
+DEF = {"instrucoes": "Você apoia o contas a pagar.", "regras": ["Nunca pagar sem aprovação."],
+       "skills": [{"nome": "Conferir boletos", "descricao": "Como conferir", "conteudo": "Passo 1: abrir o Bradesco."}]}
+
+
+def _criar_bot(cliente, **extra):
+    corpo = {"nome": "Assistente CP", "cliente": "openbot",
+             "consumo": [{"cofre": "administrativo", "setor": "financeiro", "atribuicao": "contas-a-pagar"}],
+             "gravacao": {"cofre": "administrativo", "setor": "financeiro", "atribuicao": "contas-a-pagar"},
+             "definicao": DEF} | extra
+    r = cliente.post("/api/v1/bots", json=corpo)
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def _caminho(url):
+    return url.removeprefix("https://foton.teste")
+
+
+def _mcp(cliente, caminho, metodo, params=None, sessao=None, token=None):
+    h = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json",
+         "MCP-Protocol-Version": "2025-06-18"}
+    if token:
+        h["Authorization"] = f"Bearer {token}"
+    if sessao:
+        h["mcp-session-id"] = sessao
+    return cliente.post(caminho, json={"jsonrpc": "2.0", "id": 1, "method": metodo, "params": params or {}}, headers=h)
+
+
+def _ferramenta(cliente, caminho, nome, args, token=None):
+    r = _mcp(cliente, caminho, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                               "clientInfo": {"name": "t", "version": "1"}}, token=token)
+    assert r.status_code == 200, r.text
+    sessao = r.headers.get("mcp-session-id")
+    _mcp(cliente, caminho, "notifications/initialized", sessao=sessao, token=token)
+    r = _mcp(cliente, caminho, "tools/call", {"name": nome, "arguments": args}, sessao, token=token)
+    assert r.status_code == 200, r.text
+    linha = next(l for l in r.text.splitlines() if l.startswith("data:")) if "data:" in r.text else r.text
+    return json.loads(linha.removeprefix("data:").strip())["result"]
+
+
+def _conteudo(res):
+    if res.get("structuredContent") is not None:
+        sc = res["structuredContent"]
+        return sc.get("result", sc)
+    return json.loads(res["content"][0]["text"])
+
+
+def test_cadastro_url_e_manifesto(ambiente):
+    cliente, base, docs = ambiente
+    _entrar(cliente)
+    bot = _criar_bot(cliente)
+    url = bot["url"]
+    assert url.startswith("https://foton.teste/b/ftb_") and len(url) > 50
+    # a URL só aparece no cadastro: a listagem e o detalhe não mostram o token
+    lista = cliente.get("/api/v1/bots").json()
+    assert lista[0]["nome"] == "Assistente CP" and "url" not in lista[0]
+    assert url.split("/b/")[1] not in json.dumps(cliente.get(f"/api/v1/bots/{bot['id']}").json())
+    # o banco guarda só o hash
+    assert url.split("/b/")[1] not in json.dumps(base.bots())
+
+    r = cliente.get(_caminho(url))
+    assert r.status_code == 200
+    m = r.json()
+    assert m["regra_de_ouro"] == REGRA_DE_OURO and m["versao"] == 1 and m["hash"].startswith("sha256:")
+    assert m["papel_da_pessoa"] == "membro"
+    assert [d["titulo"] for d in m["conhecimento"]["documentos"]] == ["Contas a pagar diário"]
+    assert m["definicao"]["skills"][0]["nome"] == "Conferir boletos"
+    assert m["mcp"]["url"] == url + "/mcp" and m["lastUpdate"]
+    # nada mudou: 304
+    r2 = cliente.get(_caminho(url), headers={"If-None-Match": r.headers["etag"]})
+    assert r2.status_code == 304
+    # documento novo na atribuição consumida muda o hash
+    md = "# Exceção de feriado\n\nNo feriado o pagamento vai para o dia útil seguinte."
+    base.salvar_documento(caminho="e.md", titulo="Exceção de feriado", conteudo=md, trechos=dividir(md),
+                          cofre="administrativo", setor="financeiro", atribuicao="contas-a-pagar")
+    assert cliente.get(_caminho(url), headers={"If-None-Match": r.headers["etag"]}).status_code == 200
+
+    pac = cliente.get(_caminho(url) + "/pacote").json()
+    agents = next(a for a in pac["arquivos"] if a["caminho"] == "AGENTS.md")["conteudo"]
+    assert "Regra de ouro" in agents and "Nunca pagar sem aprovação" in agents and pac["formato_suposto"]
+    assert any(a["caminho"] == "skills/conferir-boletos/SKILL.md" for a in pac["arquivos"])
+    assert cliente.get(_caminho(url) + "/pacote?cliente=xpto").status_code == 400
+
+
+def test_consumo_limitado_ao_acesso_e_tipo_admin(ambiente):
+    cliente, _, _ = ambiente
+    _entrar(cliente)
+    r = cliente.post("/api/v1/bots", json={"nome": "Intruso", "consumo": [{"cofre": "comercial"}]})
+    assert r.status_code == 400 and "comercial" in r.json()["erro"]
+    r = cliente.post("/api/v1/bots", json={"nome": "Sem nada", "consumo": []})
+    assert r.status_code == 400
+    r = cliente.post("/api/v1/bots", json={"nome": "Grava fora", "consumo": [{"cofre": "administrativo"}],
+                                           "gravacao": {"cofre": "administrativo", "setor": "fiscal"}})
+    assert r.status_code == 400
+    r = cliente.post("/api/v1/bots", json={"nome": "Chefe", "tipo": "admin", "consumo": [{"cofre": "administrativo"}]})
+    assert r.status_code == 403
+    r = cliente.post("/api/v1/bots", json={"nome": "Com segredo", "consumo": [{"cofre": "administrativo"}],
+                                           "definicao": {"instrucoes": "use a chave sk-abcdefghijklmnopqrstuvwxyz"}})
+    assert r.status_code == 400 and "segredo" in r.json()["erro"]
+    # seletor de nós: só o que a pessoa lê (cofre inteiro), com documentos
+    arvore = cliente.get("/api/v1/nos").json()
+    assert [c["cofre"] for c in arvore] == ["administrativo"]
+    titulos = {d["titulo"] for c in arvore for s in c["setores"] for a in s["atribuicoes"] for d in a["documentos"]}
+    assert {"Contas a pagar diário", "Entrada de notas"} <= titulos and "Proposta padrão" not in titulos
+
+
+def test_mcp_pela_url_respeita_selecao(ambiente):
+    cliente, base, docs = ambiente
+    _entrar(cliente)
+    url = _criar_bot(cliente, consumo=[{"cofre": "administrativo", "setor": "financeiro", "atribuicao": "contas-a-pagar"},
+                                       {"documento": docs["Entrada de notas"]}])["url"]
+    mcp = _caminho(url) + "/mcp"
+    res = _conteudo(_ferramenta(cliente, mcp, "buscar_conhecimento", {"pergunta": "Bradesco Omie", "limite": 10}))
+    titulos = {r["titulo"] for r in res}
+    assert titulos and titulos <= {"Contas a pagar diário", "Entrada de notas"}
+    lista = {d["titulo"] for d in _conteudo(_ferramenta(cliente, mcp, "listar_documentos", {}))}
+    assert lista == {"Contas a pagar diário", "Entrada de notas"}
+    erro = _ferramenta(cliente, mcp, "ler_documento", {"documento_id": docs["Conciliação bancária"]})
+    assert erro.get("isError")
+    ok = _ferramenta(cliente, mcp, "ler_documento", {"documento_id": docs["Entrada de notas"]})
+    assert not ok.get("isError")
+    eu = _conteudo(_ferramenta(cliente, mcp, "meu_bot", {}))
+    assert eu["regra_de_ouro"] == REGRA_DE_OURO and eu["papel_da_pessoa"] == "membro" and eu["versao"] == 1
+    # grava só na atribuição do cadastro
+    ok = _ferramenta(cliente, mcp, "gravar_aprendizado", {"titulo": "Feriado", "conteudo": "No feriado, pagar no dia útil seguinte.",
+                                                         "setor": "financeiro", "atribuicao": "contas-a-pagar"})
+    assert not ok.get("isError")
+    fora = _ferramenta(cliente, mcp, "gravar_aprendizado", {"titulo": "Fiscal", "conteudo": "Uma regra fiscal nova qualquer aqui.",
+                                                           "setor": "fiscal", "atribuicao": "entrada-de-notas"})
+    assert fora.get("isError")
+    aviso = _conteudo(_ferramenta(cliente, mcp, "avisar_memoria_local", {"resumo": "Pediu para lembrar do fornecedor X"}))
+    assert aviso["registrado"]
+    assert any(a["acao"] == "bot.memoria_local" for a in base.auditoria())
+
+
+def test_mcp_so_para_bots_cadastrados(ambiente):
+    cliente, base, _ = ambiente
+    # token legado e token inventado: recusados no modo padrão (bots)
+    r = _mcp(cliente, "/mcp", "initialize", {}, token="tok-legado")
+    assert r.status_code == 401
+    r = _mcp(cliente, "/b/ftb_" + "x" * 43 + "/mcp", "initialize", {})
+    assert r.status_code == 401
+    # o token do bot também vale como Bearer em /mcp
+    _entrar(cliente)
+    url = _criar_bot(cliente)["url"]
+    token = url.split("/b/")[1]
+    assert _conteudo(_ferramenta(cliente, "/mcp", "identidade", {}, token=token))["bot"] == "bot:assistente-cp"
+    # pausado: manifesto 403 e MCP 401
+    bot_id = base.bots()[0]["id"]
+    assert cliente.patch(f"/api/v1/bots/{bot_id}", json={"situacao": "pausado"}).status_code == 200
+    assert cliente.get(_caminho(url)).status_code == 403
+    assert _mcp(cliente, _caminho(url) + "/mcp", "initialize", {}).status_code == 401
+    cliente.patch(f"/api/v1/bots/{bot_id}", json={"situacao": "ativo"})
+    # trocar a URL derruba a anterior; revogar derruba tudo
+    nova = cliente.post(f"/api/v1/bots/{bot_id}/url", json={}).json()["url"]
+    assert cliente.get(_caminho(url)).status_code == 404 and cliente.get(_caminho(nova)).status_code == 200
+    cliente.delete(f"/api/v1/bots/{bot_id}/url")
+    assert cliente.get(_caminho(nova)).status_code == 404
+    # dono desativado: o bot para
+    nova = cliente.post(f"/api/v1/bots/{bot_id}/url", json={}).json()["url"]
+    base.atualizar_usuario("ana@exemplo.com", ativo=False)
+    assert cliente.get(_caminho(nova)).status_code == 404
+
+
+def test_propostas_aprovacao_e_reversao(ambiente):
+    cliente, base, _ = ambiente
+    _entrar(cliente)
+    bot = _criar_bot(cliente)
+    url = _caminho(bot["url"])
+    etag = cliente.get(url).headers["etag"]
+    r = cliente.post(url + "/propostas", json={"titulo": "Regra de feriado", "descricao": "Incluir a regra de feriado.",
+                                               "definicao": DEF | {"regras": DEF["regras"] + ["Feriado: dia útil seguinte."]}})
+    assert r.status_code == 201 and r.json()["situacao"] == "pendente"
+    pid = r.json()["id"]
+    assert cliente.post(url + "/propostas", json={"titulo": "x", "descricao": "curta"}).status_code == 400
+    # quem não é admin não decide; a edição no portal vira proposta
+    assert cliente.post(f"/api/v1/propostas/{pid}/decidir", json={"aprovar": True}).status_code == 403
+    r = cliente.post(f"/api/v1/bots/{bot['id']}/definicao", json={"definicao": DEF, "nota": "Ajuste meu"})
+    assert r.status_code == 202 and r.json()["publicada"] is False
+    assert len(cliente.get("/api/v1/propostas?situacao=pendente").json()) == 2
+    _sair(cliente)
+    _entrar(cliente, "adm@exemplo.com", "senha-admin-123")
+    r = cliente.post(f"/api/v1/propostas/{pid}/decidir", json={"aprovar": True})
+    assert r.status_code == 200 and r.json()["versao"] == 2
+    assert cliente.post(f"/api/v1/propostas/{pid}/decidir", json={"aprovar": False}).status_code == 409
+    m = cliente.get(url, headers={"If-None-Match": etag})
+    assert m.status_code == 200 and "Feriado: dia útil seguinte." in m.json()["definicao"]["regras"]
+    # reverter cria a versão 3 com o conteúdo da 1
+    assert cliente.post(f"/api/v1/bots/{bot['id']}/reverter", json={"para": 1}).json()["versao"] == 3
+    assert cliente.get(url).json()["definicao"]["regras"] == DEF["regras"]
+    st = cliente.get(url + "/propostas").json()
+    assert {p["situacao"] for p in st} == {"aprovada", "pendente"}
+    assert cliente.post(url + "/estado", json={"situacao": "erro", "hash": "sha256:x", "mensagem": "falhou"}).status_code == 200
+    assert base.bot(bot["id"])["ultima_situacao"] == "erro"
+
+
+def test_bot_admin_aprova_sozinho(ambiente):
+    cliente, base, _ = ambiente
+    _entrar(cliente, "adm@exemplo.com", "senha-admin-123")
+    bot = _criar_bot(cliente, tipo="admin", nome="Bot chefe")
+    url = _caminho(bot["url"])
+    assert cliente.get(url).json()["papel_da_pessoa"] == "admin"
+    r = cliente.post(url + "/propostas", json={"titulo": "Nova regra", "descricao": "Regra nova da diretoria.",
+                                               "definicao": DEF | {"instrucoes": "Versão nova."}})
+    assert r.status_code == 201 and r.json()["situacao"] == "aprovada" and r.json()["automatica"]
+    assert cliente.get(url).json()["definicao"]["instrucoes"] == "Versão nova."
+    # admin edita no portal: publica direto
+    r = cliente.post(f"/api/v1/bots/{bot['id']}/definicao", json={"definicao": DEF})
+    assert r.json()["publicada"] is True and r.json()["versao"] == 3
+
+
+def test_validacao_e_log():
+    with pytest.raises(ValueError):
+        validar_definicao({"instrucoes": "x", "senha_do_banco": "1"})
+    with pytest.raises(ValueError):
+        validar_definicao({"modelo": {"api_key": "abc"}})
+    d = validar_definicao({"instrucoes": " oi ", "skills": []})
+    assert d["instrucoes"] == "oi" and d["autonomia"] == "sugerir"
+    assert esconder_token('"GET /b/ftb_abcDEF123_-xyz/mcp HTTP/1.1"') == '"GET /b/ftb_***/mcp HTTP/1.1"'
+    from foton.cli import EsconderTokenDoBot
+
+    rec = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, '%s - "%s %s"', ("1.2.3.4", "GET", "/b/ftb_segredo123/pacote"), None)
+    EsconderTokenDoBot().filter(rec)
+    assert "segredo" not in rec.getMessage()
+
+
+def test_oauth_so_com_bot_vinculado(ambiente):
+    from test_oauth import REDIRECT, _login_oauth
+
+    cliente, base, _ = ambiente
+    base.salvar_oauth_cliente("foton-claude-code", "Claude Code", [REDIRECT])
+    tok = _login_oauth(cliente, base, "ana@exemplo.com")["access_token"]
+    assert _mcp(cliente, "/mcp", "initialize", {}, token=tok).status_code == 401  # sem bot vinculado
+    _entrar(cliente, "adm@exemplo.com", "senha-admin-123")
+    _entrar(cliente)
+    bot = _criar_bot(cliente)
+    assert cliente.patch(f"/api/v1/bots/{bot['id']}", json={"oauth_client_id": "foton-claude-code"}).status_code == 403
+    _sair(cliente)
+    _entrar(cliente, "adm@exemplo.com", "senha-admin-123")
+    assert cliente.patch(f"/api/v1/bots/{bot['id']}", json={"oauth_client_id": "foton-claude-code"}).status_code == 200
+    eu = _conteudo(_ferramenta(cliente, "/mcp", "identidade", {}, token=tok))
+    assert eu["bot"] == "bot:assistente-cp" and eu["dono"] == "ana@exemplo.com"
+    lista = {d["titulo"] for d in _conteudo(_ferramenta(cliente, "/mcp", "listar_documentos", {}, token=tok))}
+    assert lista == {"Contas a pagar diário"}

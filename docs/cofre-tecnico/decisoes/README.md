@@ -25,5 +25,6 @@ Uma decisão por arquivo, numerada. Decisão que mudar não é apagada: o ADR an
 | [0007](0007-portal-no-mesmo-processo.md) | Portal web no mesmo processo, sem framework de frontend | aceita |
 | [0008](0008-validacao-local-antes-da-vps.md) | Validar na WSL antes da VPS HostGator (WSL como cópia da VPS desde a v0.4) | aceita |
 | [0009](0009-registro-com-aprovacao-do-admin.md) | Registro de aplicativos com aprovação do admin | aceita |
+| [0010](0010-catalogo-de-bots-e-mcp-so-para-bots.md) | Catálogo de bots no Fóton e MCP só para bots cadastrados | aceita |
 
 Para registrar uma decisão nova, copie um ADR existente, use o próximo número e adicione a linha acima.

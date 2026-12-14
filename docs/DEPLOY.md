@@ -150,7 +150,7 @@ primeiro download ele pode ser apagado.
 docker compose up -d --build              # Fóton + Caddy; imagem e dependências com versão fixa
 docker compose logs -f foton              # Ctrl+C para sair
 docker compose exec foton foton diagnostico
-curl -s http://127.0.0.1:8000/saude       # {"ok":true,"versao":"0.4.0"}
+curl -s http://127.0.0.1:8000/saude       # {"ok":true,"versao":"0.5.0"}
 curl -sI https://<DOMINIO>/saude          # HTTP/2 200, certificado emitido pelo Caddy
 ```
 
@@ -253,3 +253,17 @@ docker compose exec foton foton diagnostico
 | contêiner reiniciando com erro do modelo | cache ausente e download bloqueado (429): ver "Modelo de embeddings" no passo 4 |
 | `429` nos bots | mais de 120 chamadas/min do mesmo bot |
 | `permission denied` em `dados/` | faltou `sudo chown -R 1000:1000 dados` |
+
+## Atualizar para a v0.5 (catálogo de bots)
+
+A v0.5 cria as tabelas `bots`, `bot_versoes` e `bot_propostas` na subida (faça o backup antes) e
+liga `FOTON_MCP_ACESSO=bots`: **conexões OAuth sem bot vinculado e tokens de `FOTON_TOKENS` param de
+acessar o MCP**. Antes de atualizar a VPS, decida um dos caminhos:
+
+1. Cadastrar os bots no portal (aba Bots) e entregar a URL de cada um ao cliente; ou
+2. Vincular o aplicativo OAuth que já está aprovado (ex.: o do OpenBot) a um bot cadastrado; ou
+3. Manter o comportamento antigo por um tempo com `FOTON_MCP_ACESSO=aberto` no `.env`.
+
+O token da URL do bot vai no caminho: o Fóton esconde esse trecho do log de acesso. Não ligue log
+de acesso no Caddy sem filtrar `/b/`.
+

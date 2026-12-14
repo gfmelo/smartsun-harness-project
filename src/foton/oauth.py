@@ -34,6 +34,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .auth import bot_do_token
 from .base import Base
+from .base_bots import PREFIXO_TOKEN
 from .config import Config
 
 # O SDK anuncia só client_secret_post/basic nos metadados. Nossos clientes são públicos
@@ -203,8 +204,20 @@ class FotonOAuth:
 
     # ---------------------------------------------------------------- acesso
     async def load_access_token(self, token: str) -> AccessToken | None:
+        """Credenciais aceitas em /mcp. Com FOTON_MCP_ACESSO=bots (padrão, v0.5) só entram bots
+        cadastrados no portal: o token da URL do bot (ftb_...) ou uma conexão OAuth de um
+        aplicativo vinculado a um bot ativo. Conexões sem bot e tokens legados são recusados."""
+        if token.startswith(PREFIXO_TOKEN):
+            b = await run_in_threadpool(self.base.bot_por_token, token)
+            if not b or b["situacao"] != "ativo":
+                return None
+            return AccessToken(token=token, client_id=f"bot:{b['chave']}", scopes=list(ESCOPOS),
+                               subject=b["dono"], claims={"bot_id": b["id"]})
         d = await run_in_threadpool(self.base.oauth_token, token, "access")
         if d:
+            cadastro = await run_in_threadpool(self.base.bot_por_oauth_cliente, d["client_id"])
+            if cadastro is None and self.config.mcp_acesso == "bots":
+                return None
             return AccessToken(
                 token=token,
                 client_id=d["client_id"],
@@ -212,8 +225,10 @@ class FotonOAuth:
                 expires_at=d["expira_em"],
                 resource=d["resource"],
                 subject=d["email"],
-                claims={"conexao_id": d["conexao_id"]},
+                claims={"conexao_id": d["conexao_id"], "bot_id": cadastro["id"] if cadastro else None},
             )
+        if self.config.mcp_acesso == "bots":
+            return None
         # modo legado: token fixo do FOTON_TOKENS (sem usuário; acesso definido no .env)
         bot = bot_do_token(f"Bearer {token}", self.config.tokens)
         if bot:
