@@ -75,8 +75,8 @@ Decisão do Glaucio (14/dez): o Fóton **não tem cofre de credenciais**. A defi
 (`catalogo.validar_credenciais`; até 30 itens, nomes únicos). A lista vai no manifesto
 (`credenciais_necessarias`), no `AGENTS.md` ("Credenciais necessárias"), em `meu_bot` e no portal
 (editor na tela de instruções e quadro no detalhe do bot). `REGRA_CREDENCIAIS` manda o bot, antes de
-operar: pedir à pessoa cada credencial que falte; guardar só no cofre de segredos do cliente (OpenBot ou
-GrokBot), em cada máquina; nunca repetir o valor no chat, nunca gravar em memória ou arquivo comum e
+operar: pedir à pessoa cada credencial que falte; guardar só nesta máquina, do jeito que o próprio cliente (OpenBot ou
+GrokBot) decidir; nunca repetir o valor no chat, nunca gravar em memória ou arquivo comum e
 nunca enviar ao Fóton. Obrigatória faltando: não opera a tarefa que depende dela.
 
 Defesa no servidor (`segredos.py`): `exigir_sem_segredo` recusa texto com chave privada, chaves de API
@@ -84,7 +84,7 @@ Defesa no servidor (`segredos.py`): `exigir_sem_segredo` recusa texto com chave 
 do tipo `senha: valor`. Vale para a definição do bot (instruções, regras, skills, credenciais), propostas,
 `gravar_aprendizado` e ingestão de documentos (`Base.salvar_documento`; o arquivo vira erro no relatório).
 **Limite:** é heurística; não pega uma senha escrita no meio de uma frase. O Fóton também só instrui: se o
-cliente não tiver cofre de segredos, o bot não tem onde guardar. [SUPOSIÇÃO] o cofre de cada cliente.
+cliente não cumprir, nada no Fóton impede. Como guardar é decisão do OpenBot e do GrokBot (Glaucio, 14/dez); o Fóton não depende de formato de cofre.
 
 ## Tela de cadastro (v0.6)
 
@@ -104,7 +104,6 @@ Trocar o formato de um cliente é mexer só nesse dicionário.
 
 ## Lacunas
 
-- Como cada cliente guarda segredos (cofre do OpenBot e do GrokBot) e se o bot consegue pedi-los à pessoa: a confirmar.
 - Formatos reais do OpenBot e do GrokBot (onde ficam instruções, skills e MCP; se recarregam sozinhos).
 - Não há atualizador do lado do cliente: o cliente precisa saber ler a URL, ou um script `foton-sync`.
 - O limite de requisições da URL é por IP e em memória (como o resto do Fóton).

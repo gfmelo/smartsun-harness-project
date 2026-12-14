@@ -334,7 +334,7 @@ def test_credenciais_no_manifesto_pacote_e_mcp(ambiente):
     caminho = _caminho(bot["url"])
     m = cliente.get(caminho).json()
     assert [c["nome"] for c in m["credenciais_necessarias"]] == ["Omie - chave do app", "Bradesco token"]
-    assert "cofre" in m["regra_credenciais"] and "Nunca repita o valor" in m["regra_credenciais"]
+    assert "só nesta máquina" in m["regra_credenciais"] and "Nunca repita o valor" in m["regra_credenciais"]
     agents = next(a for a in cliente.get(caminho + "/pacote").json()["arquivos"] if a["caminho"] == "AGENTS.md")["conteudo"]
     assert "## Observações para o bot" in agents and "Responda objetivo." in agents
     assert agents.index("Regra de ouro") < agents.index("## Observações para o bot")

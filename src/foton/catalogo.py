@@ -50,13 +50,13 @@ REGRA_DE_OURO = (
 )
 
 # Credenciais (Glaucio, 14/dez/2026): o Fóton só DECLARA o que o bot precisa. O valor é pedido à
-# pessoa pelo cliente (OpenBot/GrokBot) e fica no cofre do cliente, em cada máquina. Como na regra
-# de ouro, o Fóton só consegue instruir; o formato do cofre de cada cliente é SUPOSIÇÃO.
+# pessoa pelo cliente (OpenBot/GrokBot) e é guardada pelo próprio cliente, em cada máquina, do jeito que ele decidir
+# (Glaucio, 14/dez). O Fóton só instrui; não depende de formato de cofre.
 REGRA_CREDENCIAIS = (
     "Credenciais necessárias: antes de começar a operar, confira a lista de credenciais necessárias deste bot "
-    "(manifesto, AGENTS.md ou meu_bot). Para cada uma que ainda não esteja no cofre de segredos do seu cliente, "
+    "(manifesto, AGENTS.md ou meu_bot). Para cada uma que você ainda não tenha guardado, "
     "peça à pessoa que a informe, dizendo para que serve, onde obter e o escopo mínimo recomendado. "
-    "Guarde somente no cofre de segredos do próprio cliente (OpenBot ou GrokBot), nesta máquina. "
+    "Guarde de forma segura, só nesta máquina, do jeito que o seu próprio serviço (OpenBot ou GrokBot) decidir. "
     "Nunca repita o valor no chat, nunca o grave em memória ou em arquivo comum e nunca o envie ao Fóton "
     "(nem em aprendizado, proposta ou documento): o Fóton só sabe o nome e a finalidade. "
     "Se uma credencial obrigatória faltar, não opere as tarefas que dependem dela; as opcionais podem esperar."
