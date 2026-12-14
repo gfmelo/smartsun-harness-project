@@ -317,11 +317,16 @@ def test_detector_de_segredos():
 
 def test_credenciais_na_definicao():
     d = validar_definicao({"instrucoes": "x", "credenciais": [CRED, {"nome": "Chave do banco"}]})
-    assert d["credenciais"][0] == CRED
+    assert d["credenciais"][0] == CRED | {"servico": "", "tipo": "login", "quantidade": 1}
     assert d["credenciais"][1]["obrigatoria"] is True and d["credenciais"][1]["onde_obter"] == ""
+    # credencial por serviço, tipo e quantidade (sem nome de item no cofre do cliente)
+    v = validar_definicao({"credenciais": [{"nome": "Contas de e-mail", "servico": "Gmail / Outlook", "tipo": "login",
+                                            "quantidade": "variavel"}]})["credenciais"][0]
+    assert v["quantidade"] == "variavel" and v["servico"] == "Gmail / Outlook"
     assert validar_definicao({"instrucoes": "x"})["credenciais"] == []
     for invalida in [[CRED | {"valor": "abc"}], [CRED, CRED], [{"descricao": "sem nome"}], "texto",
-                     [CRED | {"descricao": "senha: Omie2024!x"}], [CRED | {"obrigatoria": "sim"}]]:
+                     [CRED | {"descricao": "senha: Omie2024!x"}], [CRED | {"obrigatoria": "sim"}],
+                     [CRED | {"tipo": "cartao"}], [CRED | {"quantidade": 0}], [CRED | {"quantidade": "muitas"}]]:
         with pytest.raises(ValueError):
             validar_definicao({"instrucoes": "x", "credenciais": invalida})
 
@@ -354,10 +359,11 @@ def test_fóton_recusa_segredos_em_tudo(ambiente, tmp_path):
     # aprendizado
     r = _ferramenta(cliente, mcp, "gravar_aprendizado", {"titulo": "Acesso", "setor": "financeiro", "atribuicao": "contas-a-pagar",
                                                          "conteudo": "Para entrar no Omie use a senha: Omie2024!x sempre."})
-    assert r.get("isError")
+    r = _conteudo(r)
+    assert r["ok"] is False and "segredo" in r["erro"] and r["o_que_fazer"]
     # proposta
     r = _ferramenta(cliente, mcp, "propor_melhoria_bot", {"titulo": "Chave", "descricao": "Guardar sk-abcdefghijklmnopqrstuv1234 no bot"})
-    assert r.get("isError")
+    assert _conteudo(r)["ok"] is False
     # definição pelo portal
     r = cliente.post(f"/api/v1/bots/{_criar_bot(cliente, nome='Outro')['id']}/definicao",
                      json={"definicao": DEF | {"instrucoes": "token = a1b2c3d4e5f6g7"}})
@@ -372,3 +378,111 @@ def test_fóton_recusa_segredos_em_tudo(ambiente, tmp_path):
     rel = ingerir_pasta(base, tmp_path / "conhecimento")
     assert "administrativo/financeiro/ruim.md" in rel.erros and "segredo" in rel.erros["administrativo/financeiro/ruim.md"]
     assert "administrativo/financeiro/bom.md" in rel.novos_ou_alterados
+
+
+# ------------------------------------------------------------- v0.7: conexão, permissões e cadastro por bot
+def test_manifesto_explica_conexao_e_permissoes(ambiente):
+    cliente, base, _ = ambiente
+    _entrar(cliente)
+    url = _criar_bot(cliente, definicao=DEF | {"credenciais": [{"nome": "Contas de e-mail", "servico": "Gmail",
+                                                                "quantidade": "variavel"}]})["url"]
+    m = cliente.get(_caminho(url)).json()
+    assert next(iter(m)) == "leia_primeiro" and "configuração oficial" in m["leia_primeiro"]
+    assert "Gerar URL nova" in m["leia_primeiro"]
+    assert m["como_conectar"]["mcp"]["url"] == url + "/mcp" and "sem_mcp" in m["como_conectar"]
+    assert {"se_algo_der_errado", "como_criar_bots"} <= set(m) and len(m["se_algo_der_errado"]) >= 8
+    assert "caminho_1_url_do_bot" in m["como_conectar"] and "credenciais da pessoa" in m["como_conectar"]["caminho_2_login_da_pessoa"]["aviso"]
+    assert any("pasta de trabalho" in p for p in m["permissoes_recomendadas"])
+    assert any("credenciais" in p for p in m["permissoes_recomendadas"])  # bot com credenciais
+    assert "nunca por um nome" in m["regra_credenciais"] and "variavel" in m["regra_credenciais"]
+    agents = next(a for a in cliente.get(_caminho(url) + "/pacote").json()["arquivos"] if a["caminho"] == "AGENTS.md")["conteudo"]
+    assert "Permissões mínimas recomendadas" in agents and "quantidade variável" in agents
+    assert "## Se algo der errado" in agents and "## Quando pedirem para criar um bot" in agents
+
+
+def test_submeter_bot_pendente_e_aprovacao_automatica(ambiente):
+    cliente, base, _ = ambiente
+    NOVO = {"nome": "Leitor Financeiro", "descricao": "Lê e-mails do financeiro", "instrucoes": "Resuma os e-mails.",
+            "consumo": [{"cofre": "administrativo", "setor": "financeiro"}],
+            "credenciais": [{"nome": "Contas de e-mail", "servico": "Gmail", "tipo": "login", "quantidade": "variavel"}]}
+    # bot de um membro: fica aguardando, sem URL
+    _entrar(cliente)
+    comum = _criar_bot(cliente, nome="Bot comum", consumo=[{"cofre": "administrativo", "setor": "financeiro"}], gravacao=None)
+    r = _conteudo(_ferramenta(cliente, _caminho(comum["url"]) + "/mcp", "submeter_bot", NOVO))
+    assert r["ok"] and r["situacao"] == "aguardando" and "url" not in r and "aprovação" in r["proximo_passo"]
+    novo = base.bot(r["id"])
+    assert novo["situacao"] == "aguardando" and novo["dono"] == "ana@exemplo.com" and not novo["url_ativa"]
+    assert novo["consumo"] == [{"cofre": "administrativo", "setor": "financeiro"}]
+    # tipo admin por quem não é admin: recusa didática
+    r = _conteudo(_ferramenta(cliente, _caminho(comum["url"]) + "/mcp", "submeter_bot", NOVO | {"nome": "Outro", "tipo": "admin"}))
+    assert r["ok"] is False and r["o_que_fazer"] and r["exemplo_correto"]
+    # nó que a pessoa não lê
+    r = _conteudo(_ferramenta(cliente, _caminho(comum["url"]) + "/mcp", "submeter_bot",
+                              NOVO | {"nome": "Terceiro", "consumo": [{"cofre": "comercial"}]}))
+    assert r["ok"] is False and "exemplo_correto" in r
+    _sair(cliente)
+    # admin aprova e gera a URL; não aprova sem consumo
+    _entrar(cliente, "adm@exemplo.com", "senha-admin-123")
+    assert cliente.post(f"/api/v1/bots/{novo['id']}/aprovar").status_code == 200
+    # bot admin + pessoa admin: aprovado na hora, com URL
+    adm = _criar_bot(cliente, nome="Bot Admin", tipo="admin")
+    mcp = _caminho(adm["url"]) + "/mcp"
+    r = _conteudo(_ferramenta(cliente, mcp, "submeter_bot", NOVO | {"nome": "Leitor Dois", "tipo": "admin"}))
+    assert r["ok"] and r["situacao"] == "ativo" and r["url"].startswith("https://foton.teste/b/ftb_")
+    assert cliente.get(_caminho(r["url"])).status_code == 200
+    assert base.bot(r["id"])["tipo"] == "admin"
+    # segredo: recusa com orientação, nada é criado
+    antes = len(base.bots())
+    r = _conteudo(_ferramenta(cliente, mcp, "submeter_bot", NOVO | {"nome": "Com segredo", "instrucoes": "senha: Omie2024!x"}))
+    assert r["ok"] is False and "segredo" in r["erro"] and r["o_que_fazer"] and r["exemplo_correto"]
+    assert len(base.bots()) == antes
+    r = _conteudo(_ferramenta(cliente, mcp, "submeter_bot", NOVO | {"nome": "Qtd ruim", "credenciais": [
+        {"nome": "x", "quantidade": "muitas"}]}))
+    assert r["ok"] is False and "quantidade" in r["erro"]
+    assert any(a["acao"] == "bot.submissao" for a in base.auditoria())
+    # aprovar o que não está aguardando, recusar, e PATCH
+    assert cliente.post(f"/api/v1/bots/{novo['id']}/aprovar").status_code == 409
+
+
+def test_aprovacao_exige_consumo_e_recusa(ambiente):
+    cliente, base, _ = ambiente
+    _entrar(cliente, "adm@exemplo.com", "senha-admin-123")
+    bot_id, token = base.criar_bot(chave="p", nome="Pendente", descricao="", dono="adm@exemplo.com", tipo="normal", cliente="openbot",
+                                   consumo=[], gravacao=None, definicao=validar_definicao({"instrucoes": "x"}), aguardando=True)
+    assert token is None
+    assert cliente.post(f"/api/v1/bots/{bot_id}/aprovar").status_code == 409  # sem consumo
+    assert cliente.post(f"/api/v1/bots/{bot_id}/url").status_code == 409
+    assert cliente.patch(f"/api/v1/bots/{bot_id}", json={"situacao": "ativo"}).status_code == 409
+    assert cliente.post(f"/api/v1/bots/{bot_id}/recusar").status_code == 200
+    assert base.bot(bot_id)["situacao"] == "arquivado"
+    assert cliente.post(f"/api/v1/bots/{bot_id}/recusar").status_code == 409
+
+
+def test_skill_padrao_criar_bot(ambiente):
+    cliente, base, _ = ambiente
+    _entrar(cliente)
+    bot = _criar_bot(cliente)
+    caminho = _caminho(bot["url"])
+    m = cliente.get(caminho).json()
+    sk = next(s for s in m["skills_padrao"] if s["nome"] == "criar-bot")
+    assert "uma pergunta por vez" in sk["conteudo"].lower() and "submeter_bot" in sk["conteudo"]
+    arquivos = {a["caminho"]: a["conteudo"] for a in cliente.get(caminho + "/pacote").json()["arquivos"]}
+    assert "skills/criar-bot/SKILL.md" in arquivos and "`criar-bot`" in arquivos["AGENTS.md"]
+    eu = _conteudo(_ferramenta(cliente, caminho + "/mcp", "meu_bot", {}))
+    assert eu["skills_padrao"][0]["nome"] == "criar-bot"
+    # a pessoa comum vê, mas não ajusta
+    assert cliente.get("/api/v1/skills-padrao").json()[0]["editada"] is False
+    assert cliente.put("/api/v1/skills-padrao/criar-bot", json={"conteudo": "novo"}).status_code == 403
+    # nome reservado em skill do bot
+    with pytest.raises(ValueError):
+        validar_definicao({"skills": [{"nome": "Criar bot", "descricao": "x", "conteudo": "y"}]})
+    # admin ajusta: o manifesto muda (hash novo); segredo é recusado; restaurar volta ao padrão
+    _sair(cliente)
+    _entrar(cliente, "adm@exemplo.com", "senha-admin-123")
+    assert cliente.put("/api/v1/skills-padrao/criar-bot", json={"conteudo": "senha: Omie2024!x"}).status_code == 400
+    assert cliente.put("/api/v1/skills-padrao/criar-bot", json={"conteudo": "# Criar bot\n\nPergunte o nome primeiro."}).status_code == 200
+    m2 = cliente.get(caminho).json()
+    assert m2["skills_padrao"][0]["conteudo"].startswith("# Criar bot\n\nPergunte") and m2["hash"] != m["hash"]
+    assert cliente.get("/api/v1/skills-padrao").json()[0]["editada"] is True
+    assert cliente.delete("/api/v1/skills-padrao/criar-bot").status_code == 200
+    assert cliente.get(caminho).json()["hash"] == m["hash"]

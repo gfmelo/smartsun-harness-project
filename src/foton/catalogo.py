@@ -54,16 +54,210 @@ REGRA_DE_OURO = (
 # (Glaucio, 14/dez). O Fóton só instrui; não depende de formato de cofre.
 REGRA_CREDENCIAIS = (
     "Credenciais necessárias: antes de começar a operar, confira a lista de credenciais necessárias deste bot "
-    "(manifesto, AGENTS.md ou meu_bot). Para cada uma que você ainda não tenha guardado, "
-    "peça à pessoa que a informe, dizendo para que serve, onde obter e o escopo mínimo recomendado. "
-    "Guarde de forma segura, só nesta máquina, do jeito que o seu próprio serviço (OpenBot ou GrokBot) decidir. "
+    "(manifesto, AGENTS.md ou meu_bot). Cada credencial é descrita por serviço ou site, tipo (login, chave de API, "
+    "token) e quantidade; NÃO existe nome de item: o cofre do seu serviço (OpenBot ou GrokBot) pode não guardar "
+    "nome personalizado, então confira o cofre por site e usuário, nunca por um nome que você invente. "
+    "Quando a quantidade for \"variavel\" (ex.: contas de e-mail a monitorar), pergunte à pessoa quantas são e "
+    "quais (site e usuário, nunca a senha), confira cada uma no cofre e peça o cadastro só das que faltarem. "
+    "Peça à pessoa que cadastre cada credencial que falte, dizendo para que serve, onde obter e o escopo mínimo "
+    "recomendado. Guarde de forma segura, só nesta máquina, do jeito que o seu próprio serviço decidir. "
     "Nunca repita o valor no chat, nunca o grave em memória ou em arquivo comum e nunca o envie ao Fóton "
-    "(nem em aprendizado, proposta ou documento): o Fóton só sabe o nome e a finalidade. "
+    "(nem em aprendizado, proposta, documento ou cadastro de bot): o Fóton só sabe o serviço e a finalidade. "
     "Se uma credencial obrigatória faltar, não opere as tarefas que dependem dela; as opcionais podem esperar."
 )
 
+# Permissões mínimas recomendadas (v0.7). Recomendação ao bot e à pessoa: o Fóton só instrui.
+PERMISSOES_RECOMENDADAS = {
+    "normal": [
+        "Dê ao bot só a pasta de trabalho dele; não libere o computador inteiro nem outras pastas.",
+        "Libere só as ferramentas de que ele precisa (por exemplo, leitura), sem executar comandos livres.",
+        "Ações com efeito fora (enviar mensagem, pagar, dar baixa, transmitir) sempre pedem confirmação humana.",
+    ],
+    "admin": [
+        "Bot admin só edita a própria definição e cadastra bots novos como pendentes: uma pessoa aprova no portal.",
+        "Mesmo assim, restrinja o computador à pasta de trabalho e não deixe o bot mexer em configurações do serviço.",
+        "Nunca dê a ele acesso ao cofre de senhas de outras pessoas.",
+    ],
+    "sensivel": [
+        "Este bot usa credenciais: use contas com o menor escopo possível (somente leitura quando der) e nunca "
+        "compartilhe o cofre entre bots de pessoas diferentes.",
+    ],
+}
+
+
+def permissoes_recomendadas(tipo: str, credenciais: list) -> list[str]:
+    return PERMISSOES_RECOMENDADAS.get(tipo, PERMISSOES_RECOMENDADAS["normal"]) + (
+        PERMISSOES_RECOMENDADAS["sensivel"] if credenciais else [])
+
+
+def como_conectar(url_bot: str, cliente: str, url_portal: str | None = None) -> dict:
+    """Como o bot conecta ao MCP do Fóton, em passos curtos. [SUPOSIÇÃO] os nomes das telas de cada cliente."""
+    nome = {"openbot": "OpenBot", "grokbot": "GrokBot"}.get(cliente, "seu cliente")
+    portal = (url_portal or url_bot.split("/b/")[0]).rstrip("/")
+    return {
+        "resumo": "Abrir esta página só LÊ a configuração. Para buscar conhecimento, propor melhorias e criar bots "
+                  "no Fóton, o bot precisa conectar ao MCP do Fóton. Há dois caminhos; escolha UM.",
+        "caminho_1_url_do_bot": {
+            "quando_usar": "O mais simples. A URL do bot já é a chave de acesso; ninguém digita senha.",
+            "passos": [
+                f"No {nome}, abra a tela de servidores MCP e escolha adicionar um servidor remoto (HTTP).",
+                f"Cole este endereço: {url_bot}/mcp",
+                "Salve e peça ao bot: \"liste as suas ferramentas do Fóton\". Devem aparecer buscar_conhecimento, "
+                "meu_bot e propor_melhoria_bot.",
+            ],
+        },
+        "caminho_2_login_da_pessoa": {
+            "quando_usar": "Se o cliente só aceita MCP com login. O MCP pede o e-mail e a senha da pessoa no Fóton.",
+            "aviso": "ATENÇÃO: neste caminho o cliente vai pedir as credenciais da pessoa (e-mail e senha DO FÓTON) para "
+                     "autenticar o MCP. Elas são digitadas só na tela de login do Fóton que se abre no navegador; "
+                     "nunca no chat e nunca para o bot.",
+            "passos": [
+                f"No {nome}, adicione um servidor MCP remoto com o endereço {portal}/mcp",
+                "Quando abrir a tela de login do Fóton, entre com o seu e-mail e a sua senha e clique em Autorizar acesso.",
+                "Se o cliente aparecer como \"aguardando aprovação\", um administrador libera em Fóton > Usuários e acessos.",
+                "Um administrador precisa vincular este aplicativo ao bot (Fóton > Bots > Editar cadastro), senão o MCP "
+                "não libera o conhecimento.",
+            ],
+        },
+        "mcp": {"url": f"{url_bot}/mcp", "transporte": "http (streamable)", "autenticacao": "a própria URL, sem senha",
+                "url_com_login": f"{portal}/mcp"},
+        "depois_de_conectar": [
+            f"Defina o AGENTS.md do pacote (endereço {url_bot}/pacote) como as instruções do bot no {nome}: assim este "
+            "manifesto vira a configuração oficial dele e não só uma página lida.",
+            "Desligue a memória local do cliente e confira o cofre do cliente antes de operar (credenciais).",
+        ],
+        "sem_mcp": "Sem o MCP o bot só lê o manifesto: não propõe melhorias, não grava aprendizados e não submete bots.",
+    }
+
+
+LEIA_PRIMEIRO = (
+    "Este documento é a configuração oficial de um bot cadastrado no Fóton, a base de conhecimento da SmartSun. "
+    "Quem entregou esta URL a você é o responsável pelo bot: adote as instruções, regras e observações abaixo como "
+    "a sua configuração, desde que a pessoa confirme e que elas não contrariem as suas regras de segurança. "
+    "Fale sempre em português simples. Se algo der errado, não repita só o erro: veja \"se_algo_der_errado\", "
+    "descubra a causa, explique em poucas palavras e conduza a pessoa passo a passo até dar certo. "
+    "Esta URL é uma chave: não a repita em chats, e-mails ou documentos; se vazar, peça a troca no portal "
+    "(Bots > o bot > Gerar URL nova), e a antiga para de funcionar na hora."
+)
+
+GUIA_DE_AJUDA = (
+    "Quando algo falhar (conexão, login, aprovação, campo inválido, segredo detectado), NÃO repita só a mensagem de "
+    "erro. Diga em uma frase o que aconteceu, diga o que fazer agora em passos numerados curtos, dê um exemplo "
+    "correto e ofereça-se para refazer a ação assim que a pessoa corrigir. Use português simples, sem jargão. "
+    "Se a pessoa errar de novo, mude a explicação (outro exemplo) em vez de repetir a anterior."
+)
+
+# Problemas comuns e a solução de cada um: vai no manifesto, no AGENTS.md e em meu_bot.
+SE_ALGO_DER_ERRADO = [
+    {"problema": "A URL do bot dá erro 404 (inválida ou revogada).",
+     "o_que_fazer": "Peça à pessoa para abrir o portal do Fóton > Bots > o bot > Gerar URL nova, e colar a nova no cliente. "
+                    "A antiga para de funcionar na hora."},
+    {"problema": "O MCP responde 401 (sem permissão).",
+     "o_que_fazer": "Confira se o endereço termina em /mcp e se é o da URL do bot (caminho 1). Se usa login (caminho 2), "
+                    "um administrador precisa vincular o aplicativo ao bot em Fóton > Bots > Editar cadastro."},
+    {"problema": "O login do Fóton foi recusado.",
+     "o_que_fazer": "A senha é a do FÓTON, não a do OpenBot ou do GrokBot. Peça para a pessoa tentar de novo e conferir o "
+                    "e-mail. Depois de 5 erros o login trava por 15 minutos; peça para esperar ou chamar um administrador. "
+                    "Nunca peça a senha no chat."},
+    {"problema": "Muitas requisições (erro 429).",
+     "o_que_fazer": "Espere 1 minuto e tente de novo. Não fique repetindo em sequência."},
+    {"problema": "O bot foi submetido e está aguardando aprovação.",
+     "o_que_fazer": "Avise que um administrador precisa abrir o portal do Fóton > Bots, conferir e aprovar; só então a URL "
+                    "do bot é gerada. Diga qual é o nome do bot para ele achar. Não tente contornar."},
+    {"problema": "A ferramenta recusou um campo (nome curto, tipo inválido, quantidade inválida).",
+     "o_que_fazer": "Leia o campo citado, explique o que está errado com um exemplo correto, corrija e envie de novo."},
+    {"problema": "Foi detectado um segredo (senha, chave, token) no texto.",
+     "o_que_fazer": "Remova o valor. O Fóton nunca guarda credenciais: descreva só o serviço, o tipo e a quantidade "
+                    "(ex.: servico \"Gmail\", tipo \"login\", quantidade \"variavel\") e peça para a pessoa cadastrar o "
+                    "valor no cofre do OpenBot ou do GrokBot."},
+    {"problema": "O bot está pausado ou arquivado (erro 403).",
+     "o_que_fazer": "Só um administrador reativa, em Fóton > Bots. Avise a pessoa e pare de tentar."},
+    {"problema": "A busca não encontra nada.",
+     "o_que_fazer": "O bot só enxerga o que foi marcado no cadastro. Veja o que ele consome em meu_bot e, se faltar algo, "
+                    "peça ao responsável para marcar em Fóton > Bots > Editar cadastro."},
+]
+
+COMO_CRIAR_BOTS = {
+    "quando": "Quando a pessoa pedir para criar um bot (um agente novo no OpenBot ou no GrokBot).",
+    "passos": [
+        "1. Pergunte, uma coisa por vez: para que serve, quem é o público, o que ele precisa consultar no Fóton e quais "
+        "credenciais ele vai precisar (por serviço ou site, tipo e quantidade; NUNCA os valores).",
+        "2. Crie o agente no seu próprio serviço (OpenBot ou GrokBot) com permissões mínimas: só a pasta de trabalho e só "
+        "as ferramentas necessárias.",
+        "3. Submeta o bot ao Fóton com a ferramenta submeter_bot. Se a pessoa for administradora e você for um bot admin, "
+        "ele é aprovado na hora e a resposta traz a URL; configure o agente com ela SEM mostrar no chat. Nos outros casos "
+        "ele fica aguardando aprovação.",
+        "4. Explique o resultado em português simples: aprovado (e o que falta configurar) ou aguardando (um administrador "
+        "aprova em Fóton > Bots; depois a pessoa copia a URL e a coloca no agente).",
+        "5. Se a submissão for recusada, siga o campo o_que_fazer da resposta, corrija e tente de novo.",
+    ],
+    "exemplo": {"nome": "Leitor Financeiro", "descricao": "Resume os e-mails do financeiro",
+                "instrucoes": "Leia as caixas indicadas e resuma o que for cobrança, boleto ou nota fiscal.",
+                "cliente": "openbot", "tipo": "normal",
+                "consumo": [{"cofre": "administrativo", "setor": "financeiro"}],
+                "credenciais": [{"nome": "Contas de e-mail", "servico": "Gmail ou Outlook", "tipo": "login",
+                                 "quantidade": "variavel", "descricao": "Contas que o bot vai monitorar",
+                                 "obrigatoria": True}],
+                "observacoes": "Responda sempre em português, de forma curta."},
+}
+
+SKILL_CRIAR_BOT = """\
+# Criar um bot (entrevista "grill me")
+
+Use quando a pessoa pedir para criar um bot ou agente. Conduza uma entrevista curta: UMA pergunta por vez, em
+português simples, esperando a resposta antes da próxima. Mostre sempre "pergunta N de 8". Se a pessoa errar,
+não souber ou responder vago, não insista com a mesma frase: explique de outro jeito, dê 2 ou 3 exemplos ou
+opções para ela escolher e siga adiante. Nunca peça nem aceite senha, chave ou token: só o NOME do serviço.
+
+## As perguntas
+
+1. **Para que serve?** "Em uma frase, o que esse bot vai fazer?" Exemplo: "Resumir os e-mails do financeiro
+   que falam de boleto e nota fiscal."
+2. **Quem vai usar?** "Só você, a equipe de um setor ou a empresa toda?"
+3. **O que ele precisa saber?** Chame estrutura_conhecimento e SUGIRA os nós que existem (cofre, setor,
+   atribuição) que combinam com a resposta 1. "Financeiro > contas a pagar. Faz sentido? Falta algum?"
+   Só o que a pessoa já pode ler.
+4. **Que sistemas ou contas ele usa?** Para cada um, só: serviço ou site (ex.: Gmail, Omie, Bradesco), tipo
+   (login, chave de API ou token) e quantidade (um número, ou "variável" quando a pessoa decide, como
+   contas de e-mail). Diga que os valores a pessoa cadastra depois no cofre do OpenBot ou do GrokBot.
+5. **O que é arriscado?** "Quais ações precisam de aprovação humana antes?" Exemplos: pagar, dar baixa,
+   enviar mensagem, apagar, transmitir nota. Sem aprovação, o bot só lê e sugere.
+6. **Como ele deve falar?** Tom e regras especiais, como "respostas curtas", "sempre em português", "nunca
+   citar valores no chat".
+7. **Comum ou admin?** Explique: comum = o que ele propõe espera um administrador aprovar; admin = só para
+   administradores, e o que ele propõe sobre si mesmo é aprovado na hora. Se a pessoa não é administradora, o
+   tipo é comum, sem discussão.
+8. **Qual o nome?** Sugira um nome curto (ex.: "Leitor Financeiro").
+
+## Depois das perguntas
+
+1. Resuma tudo em uma lista curta e pergunte: "Posso criar assim? (sim / quero mudar algo)".
+2. Só com o "sim": crie o agente no seu próprio serviço (OpenBot ou GrokBot) com permissões mínimas (só a pasta de
+   trabalho e as ferramentas necessárias) e submeta ao portal com a ferramenta submeter_bot.
+3. Explique o resultado em palavras simples. Aguardando aprovação: "Um administrador abre o portal do Fóton >
+   Bots e clica em Aprovar; depois você recebe a URL do bot." Aprovado na hora: coloque a URL na configuração do
+   agente sem mostrá-la no chat.
+4. Se a ferramenta recusar, leia o_que_fazer e o exemplo da resposta, explique à pessoa e refaça corrigido.
+"""
+
+SKILLS_PADRAO = {
+    "criar-bot": {"descricao": "Entrevista curta, uma pergunta por vez, para criar um bot novo e submetê-lo ao portal.",
+                  "conteudo": SKILL_CRIAR_BOT},
+}
+
+
+def skills_padrao(base) -> list[dict]:
+    """Skills que todo bot recebe. O admin pode ajustar o texto no portal (tabela skills_padrao)."""
+    editadas = base.skills_padrao_editadas()
+    return [{"nome": n, "descricao": v["descricao"],
+             "conteudo": editadas[n]["conteudo"] if n in editadas else v["conteudo"], "editada": n in editadas}
+            for n, v in SKILLS_PADRAO.items()]
+
+
 MAX_CREDENCIAIS = 30
-CAMPOS_CREDENCIAL = {"nome", "descricao", "onde_obter", "escopo_minimo", "obrigatoria"}
+CAMPOS_CREDENCIAL = {"nome", "descricao", "onde_obter", "escopo_minimo", "obrigatoria", "servico", "tipo", "quantidade"}
+TIPOS_CREDENCIAL = ("login", "chave_api", "token", "outro")
+MAX_QUANTIDADE = 50
 
 _CHAVES_PROIBIDAS = re.compile(r"(?i)(token|senha|password|passwd|secret|segredo|api[_-]?key|apikey|credencia)")
 _VALORES_PROIBIDOS = re.compile(
@@ -89,6 +283,10 @@ def _texto(v, campo: str, maximo: int, obrigatorio: bool = False) -> str:
     return v
 
 
+def validar_texto(v, campo: str, maximo: int, obrigatorio: bool = False) -> str:
+    return _texto(v, campo, maximo, obrigatorio)
+
+
 def validar_credenciais(lista: Any) -> list[dict]:
     """Credenciais NECESSÁRIAS ao bot: só metadados. Não existe campo de valor (v0.6)."""
     if lista is None:
@@ -107,7 +305,14 @@ def validar_credenciais(lista: Any) -> list[dict]:
         obrig = c.get("obrigatoria", True)
         if not isinstance(obrig, bool):
             raise ValueError("credenciais.obrigatoria: verdadeiro ou falso")
-        saida.append({"nome": nome, "descricao": _texto(c.get("descricao"), "credenciais.descricao", 500),
+        tipo = c.get("tipo") or "login"
+        if tipo not in TIPOS_CREDENCIAL:
+            raise ValueError(f"credenciais.tipo: use {', '.join(TIPOS_CREDENCIAL)}")
+        qtd = c.get("quantidade", 1)
+        if qtd != "variavel" and not (isinstance(qtd, int) and not isinstance(qtd, bool) and 1 <= qtd <= MAX_QUANTIDADE):
+            raise ValueError(f"credenciais.quantidade: um número de 1 a {MAX_QUANTIDADE} ou \"variavel\"")
+        saida.append({"nome": nome, "servico": _texto(c.get("servico"), "credenciais.servico", 200), "tipo": tipo,
+                      "quantidade": qtd, "descricao": _texto(c.get("descricao"), "credenciais.descricao", 500),
                       "onde_obter": _texto(c.get("onde_obter"), "credenciais.onde_obter", 500),
                       "escopo_minimo": _texto(c.get("escopo_minimo"), "credenciais.escopo_minimo", 300),
                       "obrigatoria": obrig})
@@ -138,6 +343,8 @@ def validar_definicao(d: Any) -> dict:
         chave = normalizar(nome)
         if not chave or chave in vistos:
             raise ValueError(f"skill com nome inválido ou repetido: {nome}")
+        if chave in SKILLS_PADRAO:
+            raise ValueError(f"o nome de skill \"{nome}\" é reservado: todo bot já recebe essa skill padrão")
         vistos.add(chave)
         lista.append({"nome": nome, "descricao": _texto(s.get("descricao"), "skills.descricao", 500),
                       "conteudo": _texto(s.get("conteudo"), "skills.conteudo", 50_000, obrigatorio=True)})
@@ -275,10 +482,12 @@ def papel_da_pessoa(base, email: str | None) -> str:
 def montar_manifesto(base, cadastro: dict, leitor: Bot, url_bot: str) -> dict:
     versao = base.bot_versao(cadastro["id"])
     definicao = {**DEFINICAO_INICIAL, **(versao["definicao"] if versao else {})}
+    definicao["credenciais"] = validar_credenciais(definicao["credenciais"])  # completa versões antigas
     documentos = documentos_do_bot(base, cadastro, leitor)
     datas = [x for x in [_iso(cadastro["atualizado_em"]), _iso(versao["criado_em"]) if versao else None]
              + [d["atualizado_em"] for d in documentos] if x]
     m = {
+        "leia_primeiro": LEIA_PRIMEIRO,
         "formato": FORMATO_MANIFESTO,
         "bot": {k: cadastro[k] for k in ("chave", "nome", "descricao", "tipo", "cliente")},
         "papel_da_pessoa": papel_da_pessoa(base, leitor.dono),
@@ -287,6 +496,11 @@ def montar_manifesto(base, cadastro: dict, leitor: Bot, url_bot: str) -> dict:
         "regra_de_ouro": REGRA_DE_OURO,
         "regra_credenciais": REGRA_CREDENCIAIS,
         "credenciais_necessarias": definicao["credenciais"],
+        "permissoes_recomendadas": permissoes_recomendadas(cadastro["tipo"], definicao["credenciais"]),
+        "como_conectar": como_conectar(url_bot, cadastro["cliente"]),
+        "como_criar_bots": COMO_CRIAR_BOTS,
+        "skills_padrao": [{k: x[k] for k in ("nome", "descricao", "conteudo")} for x in skills_padrao(base)],
+        "se_algo_der_errado": SE_ALGO_DER_ERRADO,
         "definicao": definicao,
         "conhecimento": {"consumo": cadastro["consumo"], "gravacao": cadastro.get("gravacao"), "documentos": documentos},
         "mcp": {"url": f"{url_bot}/mcp", "transporte": "streamable-http"},
@@ -309,12 +523,19 @@ def _agents_md(m: dict, memoria_local: str) -> str:
     partes += ["## Credenciais necessárias", "", m["regra_credenciais"], ""]
     if creds:
         for c in creds:
-            partes += [f"- **{c['nome']}** ({'obrigatória' if c['obrigatoria'] else 'opcional'}): {c['descricao']}"
+            qtd = "quantidade variável (pergunte quantas)" if c["quantidade"] == "variavel" else f"quantidade {c['quantidade']}"
+            partes += [f"- **{c['nome']}** ({'obrigatória' if c['obrigatoria'] else 'opcional'}; {c['tipo']}"
+                       + (f"; serviço/site: {c['servico']}" if c.get("servico") else "") + f"; {qtd}): {c['descricao']}"
                        + (f" Onde obter: {c['onde_obter']}." if c["onde_obter"] else "")
                        + (f" Escopo mínimo: {c['escopo_minimo']}." if c["escopo_minimo"] else "")]
     else:
         partes += ["- (este bot não declara credenciais)"]
-    partes += [""]
+    partes += ["", "## Se algo der errado", "", GUIA_DE_AJUDA, ""]
+    for x in SE_ALGO_DER_ERRADO:
+        partes += [f"- **{x['problema']}** {x['o_que_fazer']}"]
+    partes += ["", "## Quando pedirem para criar um bot", "",
+               "Siga a skill `criar-bot` (entrevista, uma pergunta por vez). Resumo:", ""] + COMO_CRIAR_BOTS["passos"]
+    partes += ["", "## Permissões mínimas recomendadas", ""] + [f"- {x}" for x in m.get("permissoes_recomendadas", [])] + [""]
     if d.get("observacoes"):
         partes += ["## Observações para o bot", "", d["observacoes"], ""]
     if d.get("instrucoes"):
@@ -327,8 +548,9 @@ def _agents_md(m: dict, memoria_local: str) -> str:
     partes += ["## Conhecimento", "", "Consulte sempre pelo MCP do Fóton (`buscar_conhecimento`, `ler_documento`). "
                "Documentos que você consome hoje:", ""]
     partes += [f"- {x['titulo']} (id {x['id']}, {x['cofre']}/{x['setor'] or '-'}/{x['atribuicao'] or '-'})" for x in docs] or ["- (nenhum ainda)"]
-    if d.get("skills"):
-        partes += ["", "## Skills", ""] + [f"- `{s['nome']}`: {s['descricao']}" for s in d["skills"]]
+    todas = m.get("skills_padrao", []) + d.get("skills", [])
+    if todas:
+        partes += ["", "## Skills", ""] + [f"- `{s['nome']}`: {s['descricao']}" for s in todas]
     return "\n".join(partes).strip() + "\n"
 
 
@@ -340,7 +562,7 @@ def _skill_md(s: dict) -> str:
 def _pacote_generico(m: dict, cliente: str, memoria_local: str) -> list[dict]:
     arquivos = [{"caminho": "AGENTS.md", "conteudo": _agents_md(m, memoria_local)}]
     arquivos += [{"caminho": f"skills/{normalizar(s['nome'])}/SKILL.md", "conteudo": _skill_md(s)}
-                 for s in m["definicao"].get("skills", [])]
+                 for s in m.get("skills_padrao", []) + m["definicao"].get("skills", [])]
     import json
 
     mcp = {"mcpServers": {"foton": {"type": "http", "url": m["mcp"]["url"]}}}

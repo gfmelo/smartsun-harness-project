@@ -3,7 +3,7 @@ id: historico-de-versoes
 titulo: Histórico de versões
 tipo: referencia
 status: publicado
-versao_foton: "0.6"
+versao_foton: "0.7"
 atualizado_em: "2026-12-13"
 fontes: [pyproject.toml, src/foton/__init__.py]
 relacionados: [indice, lacunas-e-pendencias]
@@ -14,6 +14,21 @@ tags: [versoes, changelog]
 
 Versões lógicas do projeto. Desde a v0.4 o número do pacote (`pyproject.toml` e `__init__.py`)
 acompanha a versão lógica.
+
+## v0.7.0 (14/dez/2026): conexão clara, submissão de bots e ajuda didática
+
+- Resultado do primeiro teste real com o OpenBot: o cliente abriu a URL como página, sem MCP, e não tinha como
+  propor melhorias nem cadastrar bots. O manifesto agora começa com `leia_primeiro` e traz `como_conectar` (dois
+  caminhos: URL do bot, ou login da pessoa com aviso de que o e-mail e a senha do Fóton são pedidos na
+  autenticação do MCP), `se_algo_der_errado`, `como_criar_bots`, `permissoes_recomendadas` e `skills_padrao`.
+- Ferramenta MCP `submeter_bot`: cadastro `aguardando` aprovação (portal: Aprovar e gerar URL, Recusar); aprovado
+  na hora só para bot admin com pessoa admin. Erros de ferramentas voltam como `ok=false` com o que fazer e um
+  exemplo ([ADR 0012](decisoes/0012-submissao-de-bots-por-bots.md)).
+- Credenciais por serviço, tipo e quantidade (inclusive `variavel`), sem nome de item: o cofre do OpenBot não
+  guarda nome personalizado. A regra manda conferir por site e usuário.
+- Skill padrão `criar-bot` (entrevista de 8 perguntas, uma por vez) em todo bot; o admin ajusta o texto no portal.
+- Sem mudança destrutiva de esquema (tabela nova `skills_padrao`; `bots.situacao` ganha `aguardando`).
+- Não aplicada na VPS KingHost até o Glaucio confirmar.
 
 ## v0.6.0 (14/dez/2026): credenciais necessárias
 

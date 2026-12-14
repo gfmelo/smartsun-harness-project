@@ -42,6 +42,7 @@ Usuário desativado ou conexão revogada → `PermissionError` na próxima chama
 | `gravar_aprendizado(titulo, conteudo, setor, atribuicao?, cofre?, tags?, fonte?)` | escrita | `conhecimento:propor` | Cria documento `aprendizado` com status `pendente` |
 | `meu_bot()` | leitura | bot cadastrado | Definição publicada, `papel_da_pessoa`, regra de ouro, consumo e documentos |
 | `propor_melhoria_bot(titulo, descricao, definicao?)` | escrita | bot cadastrado + `conhecimento:propor` | Proposta de mudança da própria definição; bot `admin` de dono admin é aprovado na hora |
+| `submeter_bot(nome, descricao, instrucoes, cliente?, tipo?, consumo?, credenciais?, observacoes?)` | escrita | bot cadastrado | Submete ao portal um bot criado no OpenBot/GrokBot. Fica `aguardando` (sem URL); aprovado na hora só se o bot que submete é `admin` e a pessoa é admin (devolve a URL). Recusas voltam como `ok=false` com `o_que_fazer` e `exemplo_correto` |
 | `avisar_memoria_local(resumo)` | escrita | bot cadastrado | Registra na auditoria (`bot.memoria_local`) um pedido de memória local |
 
 O escopo `conhecimento:ler` é exigido pelo SDK em toda chamada a `/mcp`

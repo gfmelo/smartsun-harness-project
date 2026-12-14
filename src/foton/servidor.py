@@ -36,6 +36,7 @@ from . import catalogo
 from .api_bots import criar_api_bots, reescrever_mcp_do_bot
 from .auth import LimitePorBot, bot_do_token
 from .base import STATUS_APROVADO, STATUS_PENDENTE, STATUS_REJEITADO, Base, normalizar
+from .base_bots import CLIENTES_BOT, TIPOS_BOT
 from .config import BOT_LOCAL, Bot, Config
 from .portal import criar_portal, e_rota_do_portal
 from .oauth import ESCOPO_LER, ESCOPO_PROPOR, ESCOPOS, FotonOAuth
@@ -53,7 +54,10 @@ novo e útil (uma exceção, um atalho, uma correção), registre com
 gravar_aprendizado.
 """
 
-INSTRUCOES = INSTRUCOES + "\n" + catalogo.REGRA_DE_OURO + "\n\n" + catalogo.REGRA_CREDENCIAIS + "\n"
+INSTRUCOES = (INSTRUCOES + "\n" + catalogo.REGRA_DE_OURO + "\n\n" + catalogo.REGRA_CREDENCIAIS + "\n\n"
+              + catalogo.GUIA_DE_AJUDA + "\n\nQuando pedirem para criar um bot: chame meu_bot e siga a skill criar-bot (em skills_padrao): "
+              "uma entrevista curta, uma pergunta por vez, com exemplos se a pessoa errar; resuma, peça confirmação e só então "
+              "crie o agente e use submeter_bot. Resumo dos passos: " + " ".join(catalogo.COMO_CRIAR_BOTS["passos"]) + "\n")
 
 
 def _slug(texto: str) -> str:
@@ -328,19 +332,26 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
         if fonte:
             texto += f"\n\nFonte: {fonte}"
         carimbo = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
-        doc_id, _ = base.salvar_documento(
-            caminho=f"{cofre_n}/aprendizados/{carimbo}-{_slug(titulo)}",
-            titulo=titulo,
-            conteudo=texto,
-            trechos=dividir(texto, config.tamanho_trecho, config.sobreposicao),
-            cofre=cofre_n,
-            setor=setor,
-            atribuicao=atribuicao,
-            origem="aprendizado",
-            status=STATUS_PENDENTE,
-            autor=bot.nome,
-            tags=tags or [],
-        )
+        try:
+            doc_id, _ = base.salvar_documento(
+                caminho=f"{cofre_n}/aprendizados/{carimbo}-{_slug(titulo)}",
+                titulo=titulo,
+                conteudo=texto,
+                trechos=dividir(texto, config.tamanho_trecho, config.sobreposicao),
+                cofre=cofre_n,
+                setor=setor,
+                atribuicao=atribuicao,
+                origem="aprendizado",
+                status=STATUS_PENDENTE,
+                autor=bot.nome,
+                tags=tags or [],
+            )
+        except ValueError as e:
+            if "segredo" not in str(e):
+                raise
+            return _recusa(str(e), "Apague a senha, chave ou token do texto e descreva só o que foi aprendido, sem o valor. "
+                                   "Explique à pessoa que credenciais ficam no cofre do OpenBot ou do GrokBot, nunca no Fóton.",
+                           {"titulo": "Como entrar no Omie", "conteudo": "O acesso ao Omie usa o login da equipe; peça o acesso ao responsável."})
         return {
             "documento_id": doc_id,
             "status": STATUS_PENDENTE,
@@ -359,6 +370,7 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
         c = _cadastro(bot)
         versao = base.bot_versao(c["id"])
         definicao = {**catalogo.DEFINICAO_INICIAL, **(versao["definicao"] if versao else {})}
+        definicao["credenciais"] = catalogo.validar_credenciais(definicao["credenciais"])
         return {
             "bot": {k: c[k] for k in ("chave", "nome", "descricao", "tipo", "cliente")},
             "versao": c["versao"],
@@ -366,6 +378,10 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
             "regra_de_ouro": catalogo.REGRA_DE_OURO,
             "regra_credenciais": catalogo.REGRA_CREDENCIAIS,
             "credenciais_necessarias": definicao["credenciais"],
+            "permissoes_recomendadas": catalogo.permissoes_recomendadas(c["tipo"], definicao["credenciais"]),
+            "se_algo_der_errado": catalogo.SE_ALGO_DER_ERRADO,
+            "como_criar_bots": catalogo.COMO_CRIAR_BOTS,
+            "skills_padrao": [{k: x[k] for k in ("nome", "descricao", "conteudo")} for x in catalogo.skills_padrao(base)],
             "definicao": definicao,
             "consumo": c["consumo"],
             "gravacao": c["gravacao"],
@@ -392,8 +408,119 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
         c = _cadastro(bot)
         if bot.escopos is not None and ESCOPO_PROPOR not in bot.escopos:
             raise PermissionError("Esta conexão não tem o escopo conhecimento:propor")
-        return catalogo.registrar_proposta(base, c, titulo=titulo, descricao=descricao, definicao=definicao,
-                                           autor=f"bot:{c['chave']}", origem="bot")
+        try:
+            return catalogo.registrar_proposta(base, c, titulo=titulo, descricao=descricao, definicao=definicao,
+                                               autor=f"bot:{c['chave']}", origem="bot")
+        except ValueError as e:
+            return _recusa(str(e), "Corrija o campo citado (sem senhas, chaves ou tokens) e envie de novo. Explique à pessoa "
+                                   "o que estava errado, com um exemplo.",
+                           {"titulo": "Incluir regra de feriado", "descricao": "Quando o vencimento cair em feriado, pagar no próximo dia útil."})
+
+    def _recusa(erro: str, o_que_fazer: str, exemplo: Any = None) -> dict[str, Any]:
+        """Resposta de recusa didática: o bot lê, explica à pessoa e tenta de novo corrigido."""
+        r: dict[str, Any] = {"ok": False, "erro": erro, "o_que_fazer": o_que_fazer,
+                             "ajuda": "Explique à pessoa em português simples, passo a passo, e refaça depois de corrigir."}
+        if exemplo is not None:
+            r["exemplo_correto"] = exemplo
+        return r
+
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False))
+    def submeter_bot(
+        nome: str,
+        descricao: str,
+        instrucoes: str,
+        cliente: str | None = None,
+        tipo: str = "normal",
+        consumo: list[dict[str, Any]] | None = None,
+        credenciais: list[dict[str, Any]] | None = None,
+        observacoes: str | None = None,
+        ctx: Context | None = None,
+    ) -> dict[str, Any]:
+        """Submete ao portal do Fóton um bot que você acabou de criar no OpenBot ou no GrokBot.
+
+        Fica AGUARDANDO APROVAÇÃO de um administrador (sem URL e sem acesso ao conhecimento até lá). É aprovado
+        na hora só quando você é um bot do tipo admin e a pessoa também é administradora; nesse caso a resposta
+        traz a URL do novo bot: coloque-a direto na configuração do agente, SEM repeti-la no chat.
+        Se algo estiver errado, a resposta traz ok=false, o que houve, o que fazer e um exemplo correto.
+
+        Args:
+            nome: nome do bot (3 a 80 caracteres). Ex.: "Leitor Financeiro".
+            descricao: para que serve, em uma frase.
+            instrucoes: o que o bot deve fazer, em linguagem natural.
+            cliente: serviço onde o agente foi criado: openbot, grokbot ou outro. Padrão: o seu.
+            tipo: tipo pretendido, "normal" (padrão) ou "admin" (só para administradores).
+            consumo: o que ele consome da memória do Fóton, lista de nós como
+                {"cofre": "administrativo", "setor": "financeiro", "atribuicao": "contas-a-pagar"}
+                ou {"documento": 12}. Veja estrutura_conhecimento. Só o que a pessoa já pode ler.
+            credenciais: credenciais NECESSÁRIAS, cada uma com servico (site), tipo (login, chave_api, token, outro),
+                quantidade (número ou "variavel"), nome, descricao, onde_obter, escopo_minimo, obrigatoria.
+                NUNCA inclua o valor: ele é recusado.
+            observacoes: texto livre que entra nas regras depois da regra de ouro.
+        """
+        bot = _bot(ctx)
+        c = _cadastro(bot)
+        exemplo = catalogo.COMO_CRIAR_BOTS["exemplo"]
+        pessoa = base.usuario(bot.dono) or {}
+        pessoa_admin = pessoa.get("papel") == "admin" and bool(pessoa.get("ativo"))
+        try:
+            if base.contar_bots_aguardando(bot.dono) >= 5:
+                return _recusa("Já existem 5 bots seus aguardando aprovação.",
+                               "Peça a um administrador para aprovar ou recusar os pendentes em Fóton > Bots e tente de novo.")
+            nome = (nome or "").strip()
+            if not (3 <= len(nome) <= 80):
+                return _recusa("O nome precisa ter de 3 a 80 caracteres.", "Escolha um nome curto e claro.", exemplo["nome"])
+            cliente = cliente or c["cliente"]
+            if cliente not in CLIENTES_BOT:
+                return _recusa(f"O serviço \"{cliente}\" não existe no Fóton.", f"Use um destes: {', '.join(CLIENTES_BOT)}.", "openbot")
+            if tipo not in TIPOS_BOT:
+                return _recusa(f"O tipo \"{tipo}\" não existe.", "Use \"normal\" ou \"admin\".", "normal")
+            if tipo == "admin" and not pessoa_admin:
+                return _recusa("Só administradores do Fóton podem ter bots do tipo admin.",
+                               "Submeta como \"normal\". Um administrador pode mudar o tipo depois, no portal.", "normal")
+            if not (instrucoes or "").strip():
+                return _recusa("Faltaram as instruções do bot.", "Escreva, em linguagem natural, o que o bot deve fazer.",
+                               exemplo["instrucoes"])
+            definicao = catalogo.validar_definicao({"instrucoes": instrucoes, "credenciais": credenciais or [],
+                                                    "observacoes": observacoes or ""})
+            descricao = catalogo.validar_texto(descricao, "descricao", 500)
+            leitor = Bot.do_acesso(pessoa["email"], None if pessoa.get("papel") == "admin" else pessoa.get("acesso")) \
+                if pessoa else None
+            if leitor is None:
+                return _recusa("Não achei a conta da pessoa no Fóton.", "Peça ao administrador para conferir o cadastro dela.")
+            nos = catalogo.validar_consumo(consumo, leitor, base) if consumo else []
+        except ValueError as e:
+            msg = str(e)
+            if "segredo" in msg:
+                return _recusa(msg, "Apague o valor da senha, chave ou token. O Fóton só guarda o serviço, o tipo e a "
+                                    "quantidade; o valor a pessoa cadastra no cofre do OpenBot ou do GrokBot.",
+                               exemplo["credenciais"])
+            return _recusa(msg, "Corrija o campo citado e envie de novo. Se não souber como, mostre este exemplo à pessoa.",
+                           exemplo)
+        automatico = c["tipo"] == "admin" and pessoa_admin
+        raiz = (normalizar(nome) or "bot")[:50]
+        for i in range(1, 100):
+            chave = raiz if i == 1 else f"{raiz}-{i}"
+            try:
+                bot_id, token = base.criar_bot(chave=chave, nome=nome, descricao=descricao, dono=bot.dono, tipo=tipo,
+                                               cliente=cliente, consumo=nos, gravacao=None, definicao=definicao,
+                                               aguardando=not automatico, autor=f"bot:{c['chave']}")
+                break
+            except ValueError:
+                continue
+        else:
+            return _recusa("Não consegui gerar um identificador para o bot.", "Tente um nome um pouco diferente.")
+        base.auditar(f"bot:{c['chave']}", "bot.submissao", f"bot:{chave}",
+                     {"bot_id": bot_id, "pessoa": bot.dono, "aprovado_na_hora": automatico, "consumo": nos})
+        if automatico:
+            raiz_url = config.url_publica.rstrip("/") if config.url_publica else ""
+            return {"ok": True, "id": bot_id, "situacao": "ativo", "url": f"{raiz_url}/b/{token}",
+                    "proximo_passo": "Coloque a URL direto na configuração do novo agente. NÃO a mostre nem a repita no chat: "
+                                     "ela é uma chave. Depois conecte o MCP do agente (veja como_conectar no manifesto)."}
+        return {"ok": True, "id": bot_id, "situacao": "aguardando",
+                "proximo_passo": (f"Diga à pessoa, em palavras simples: o bot \"{nome}\" foi enviado e está aguardando "
+                                  "aprovação. Um administrador precisa abrir o portal do Fóton > Bots, "
+                                  + ("conferir o que ele consome e " if not nos else "") +
+                                  "clicar em Aprovar. Só então a URL do bot é gerada e a pessoa a coloca no agente.")}
 
     @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False))
     def avisar_memoria_local(resumo: str, ctx: Context | None = None) -> dict[str, Any]:

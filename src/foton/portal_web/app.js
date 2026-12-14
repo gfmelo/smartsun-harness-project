@@ -638,7 +638,7 @@ $('#clinovo').onclick = () => formCliente(null);
 /* ---------------- bots (catálogo, v0.5) ---------------- */
 let nosArvore = null, botAtual = null;
 const CLIENTES = {openbot: 'OpenBot', grokbot: 'GrokBot', outro: 'Outro cliente'};
-const SIT_BOT = {ativo: '<span class="st-ok">Ativo</span>', pausado: '<span class="tag am">Pausado</span>', arquivado: '<span class="st-off">Arquivado</span>'};
+const SIT_BOT = {ativo: '<span class="st-ok">Ativo</span>', pausado: '<span class="tag am">Pausado</span>', arquivado: '<span class="st-off">Arquivado</span>', aguardando: '<span class="tag am">Aguardando aprovação</span>'};
 const json = (corpo, metodo = 'POST') => ({method: metodo, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(corpo)});
 async function pegarNos() { if (!nosArvore) nosArvore = await api('/nos'); return nosArvore; }
 function nomeNo(n) {
@@ -655,7 +655,22 @@ async function carregarBots() {
     $('#blista').innerHTML = bots.length ? bots.map(b => `<tr><td><b>${esc(b.nome)}</b>${b.tipo === 'admin' ? ' <span class="tag am">admin</span>' : ''}<br><span class="note">${esc(b.descricao || b.chave)}${eu.papel === 'admin' && b.dono !== eu.email ? ' · ' + esc(b.dono) : ''}</span></td><td>${esc(CLIENTES[b.cliente] || b.cliente)}</td><td>${chipsNos(b.consumo)}</td><td>v${b.versao}${b.propostas_pendentes ? `<br><span class="tag am">${b.propostas_pendentes} proposta(s)</span>` : ''}</td><td>${SIT_BOT[b.situacao] || esc(b.situacao)}${b.url_ativa ? '' : '<br><span class="st-off">sem URL</span>'}${b.ultima_situacao && b.ultima_situacao !== 'ok' ? `<br><span class="st-venc">${esc(b.ultima_situacao)}</span>` : ''}</td><td>${quando(b.ultimo_acesso)}</td><td><button class="btn sm" data-bab="${b.id}">Abrir</button></td></tr>`).join('') : '<tr><td colspan="7" class="muted">Nenhum bot cadastrado ainda. Clique em Novo bot.</td></tr>';
     $$('#blista [data-bab]').forEach(x => x.onclick = () => abrirBot(+x.dataset.bab));
     tabelaPropostas($('#bprops'), props, true);
+    const sk = await api('/skills-padrao');
+    $('#bskills').innerHTML = sk.map(x => `<tr><td><b>${esc(x.nome)}</b></td><td>${esc(x.descricao)}</td><td>${x.editada ? '<span class="tag am">Ajustado pelo admin</span>' : '<span class="note">Texto padrão do Fóton</span>'}</td><td><div class="row"><button class="btn sm" data-skver="${esc(x.nome)}">${eu.papel === 'admin' ? 'Ver e ajustar' : 'Ver'}</button></div></td></tr>`).join('');
+    $$('#bskills [data-skver]').forEach(b => b.onclick = () => formSkillPadrao(sk.find(x => x.nome === b.dataset.skver)));
   } catch (e) { if (e instanceof NaoAutenticado) { location.hash = 'login'; return; } $('#blista').innerHTML = `<tr><td colspan="7" class="erro">${esc(e.message)}</td></tr>`; }
+}
+function formSkillPadrao(x) {
+  const adm = eu.papel === 'admin';
+  modal('Skill padrão: ' + x.nome, `<form class="uform" id="fsk" novalidate>
+    <p class="note">Todo bot recebe esta skill no manifesto, no pacote e em <code>meu_bot</code>, e a segue quando alguém pede para criar um bot. ${adm ? 'Ao salvar, todos os bots recebem o texto novo na próxima consulta.' : 'Só um administrador ajusta o texto.'}</p>
+    <label class="fld" style="max-width:none">Texto<textarea id="fskc" rows="22" ${adm ? '' : 'readonly'}>${esc(x.conteudo)}</textarea></label>
+    <p class="erro" id="fskerr" role="alert"></p>
+    <div class="row">${adm ? '<button class="btn pri" type="submit">Salvar</button>' + (x.editada ? '<button class="btn" type="button" id="fskrest">Restaurar texto padrão</button>' : '') : ''}<button class="btn" type="button" id="fskx">Fechar</button></div>
+  </form>`);
+  $('#fskx').onclick = () => dlg.close();
+  $('#fsk').onsubmit = async e => { e.preventDefault(); if (!adm) return; try { await api('/skills-padrao/' + encodeURIComponent(x.nome), json({conteudo: $('#fskc').value}, 'PUT')); dlg.close(); toast('Skill salva'); carregarBots(); } catch (err) { $('#fskerr').textContent = err.message; } };
+  if ($('#fskrest')) $('#fskrest').onclick = async () => { if (!await confirmar('Restaurar', 'Volta ao texto padrão do Fóton.', 'Restaurar')) return; try { await api('/skills-padrao/' + encodeURIComponent(x.nome), {method: 'DELETE'}); dlg.close(); toast('Texto padrão restaurado'); carregarBots(); } catch (err) { toast(err.message); } };
 }
 function tabelaPropostas(alvo, props, comBot) {
   const col = comBot ? 5 : 4;
@@ -681,8 +696,10 @@ async function abrirBot(id) {
       <div class="card" style="padding:16px"><h3 style="font-size:16px;margin-bottom:8px">URL do bot</h3>${b.url_ativa ? `<p class="note">Ativa desde ${quando(b.token_criado_em)} (começa com <code>${esc(b.token_prefixo)}…</code>). A URL completa só aparece quando é gerada. Perdeu? Gere uma nova: a anterior para na hora.</p>` : '<p class="st-off">Sem URL: o bot não consegue se conectar.</p>'}<p class="note" style="margin-top:8px">Último contato: ${quando(b.ultimo_acesso)}${b.ultima_situacao ? ` · informou <b>${esc(b.ultima_situacao)}</b>${b.ultima_mensagem ? ': ' + esc(b.ultima_mensagem) : ''}` : ''}</p></div>
       <div class="card" style="padding:16px"><h3 style="font-size:16px;margin-bottom:8px">O que consome do Fóton</h3>${chipsNos(b.consumo)}<p class="note" style="margin-top:8px">${b.documentos.length} documento(s) hoje. Grava aprendizados em: ${b.gravacao ? esc(nomeNo(b.gravacao)) : 'não grava'}.</p></div>
      </div>
+     ${b.situacao === 'aguardando' ? `<div class="card warn"><span>◆</span><span><b>Cadastrado por um bot, aguardando aprovação.</b> Ele ainda não tem URL nem acesso ao conhecimento. ${adm ? 'Confira as instruções e credenciais abaixo, escolha o que ele consome em Editar cadastro e aprove.' : 'Um administrador precisa aprovar.'}</span>${adm ? '<span class="row" style="flex-wrap:wrap;flex:0 0 auto"><button class="btn pri" id="bapro">Aprovar e gerar URL</button><button class="btn" id="brecu">Recusar</button></span>' : ''}</div>` : ''}
      <div class="card warn"><span>◆</span><span>${esc(b.regra_de_ouro)}</span></div>
-     <div class="card" style="padding:16px"><h3 style="font-size:16px;margin-bottom:8px">Instruções publicadas (v${b.versao})</h3><p style="white-space:pre-wrap">${esc(b.definicao.instrucoes || '(sem instruções)')}</p>${b.definicao.regras.length ? `<h4 style="margin-top:10px">Regras</h4><ul>${b.definicao.regras.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}${b.definicao.skills.length ? `<h4 style="margin-top:10px">Skills</h4><ul>${b.definicao.skills.map(s => `<li><b>${esc(s.nome)}</b>: ${esc(s.descricao)}</li>`).join('')}</ul>` : ''}${b.definicao.observacoes ? `<h4 style="margin-top:10px">Observações para o bot</h4><p style="white-space:pre-wrap">${esc(b.definicao.observacoes)}</p>` : ''}<h4 style="margin-top:10px">Credenciais necessárias</h4>${(b.definicao.credenciais || []).length ? `<ul>${b.definicao.credenciais.map(c => `<li><b>${esc(c.nome)}</b> (${c.obrigatoria === false ? 'opcional' : 'obrigatória'}): ${esc(c.descricao)}${c.onde_obter ? ' Onde obter: ' + esc(c.onde_obter) + '.' : ''}${c.escopo_minimo ? ' Escopo mínimo: ' + esc(c.escopo_minimo) + '.' : ''}</li>`).join('')}</ul>` : '<p class="note">Nenhuma declarada.</p>'}<p class="note">O bot pede estes valores à pessoa antes de operar e os guarda só no cofre do cliente. O Fóton nunca os recebe.</p><p class="note" style="margin-top:8px">Autonomia: ${esc(b.definicao.autonomia)}</p></div>
+     <div class="card" style="padding:16px"><h3 style="font-size:16px;margin-bottom:8px">Como conectar ao ${esc(CLIENTES[b.cliente] || 'cliente')}</h3><p class="note">${esc(b.como_conectar.resumo)}</p>${[['Caminho 1: URL do bot', b.como_conectar.caminho_1_url_do_bot], ['Caminho 2: login da pessoa', b.como_conectar.caminho_2_login_da_pessoa]].map(([t, c]) => `<h4 style="margin-top:10px">${t}</h4><p class="note">${esc(c.quando_usar)}</p>${c.aviso ? `<p class="note"><b>${esc(c.aviso)}</b></p>` : ''}<ol style="margin:6px 0 0 18px" class="note">${c.passos.map(x => `<li>${esc(x)}</li>`).join('')}</ol>`).join('')}<h4 style="margin-top:10px">Depois de conectar</h4><ul class="note" style="margin-left:18px">${b.como_conectar.depois_de_conectar.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p class="note" style="margin-top:8px">${esc(b.como_conectar.sem_mcp)}</p><h4 style="margin-top:10px">Skill padrão para criar bots</h4><p class="note">Todo bot recebe a skill <code>criar-bot</code> (entrevista de perguntas, uma por vez, antes de submeter um bot novo). <button class="btn sm" id="bskp" type="button">Ver${adm ? ' e ajustar' : ''}</button></p><h4 style="margin-top:10px">Permissões mínimas recomendadas</h4><ul class="note" style="margin-left:18px">${b.permissoes_recomendadas.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p class="note" style="margin-top:8px"><b>A URL é uma credencial.</b> Não cole em chats nem documentos. Se vazar, use <b>Gerar URL nova</b> (a antiga para na hora) ou <b>Revogar URL</b>.</p></div>
+     <div class="card" style="padding:16px"><h3 style="font-size:16px;margin-bottom:8px">Instruções publicadas (v${b.versao})</h3><p style="white-space:pre-wrap">${esc(b.definicao.instrucoes || '(sem instruções)')}</p>${b.definicao.regras.length ? `<h4 style="margin-top:10px">Regras</h4><ul>${b.definicao.regras.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}${b.definicao.skills.length ? `<h4 style="margin-top:10px">Skills</h4><ul>${b.definicao.skills.map(s => `<li><b>${esc(s.nome)}</b>: ${esc(s.descricao)}</li>`).join('')}</ul>` : ''}${b.definicao.observacoes ? `<h4 style="margin-top:10px">Observações para o bot</h4><p style="white-space:pre-wrap">${esc(b.definicao.observacoes)}</p>` : ''}<h4 style="margin-top:10px">Credenciais necessárias</h4>${(b.definicao.credenciais || []).length ? `<ul>${b.definicao.credenciais.map(c => `<li><b>${esc(c.nome)}</b> (${c.obrigatoria === false ? 'opcional' : 'obrigatória'}; ${esc(TIPOS_CRED[c.tipo || 'login'])}${c.servico ? '; ' + esc(c.servico) : ''}; ${c.quantidade === 'variavel' ? 'quantidade variável' : 'quantidade ' + esc(c.quantidade || 1)}): ${esc(c.descricao)}${c.onde_obter ? ' Onde obter: ' + esc(c.onde_obter) + '.' : ''}${c.escopo_minimo ? ' Escopo mínimo: ' + esc(c.escopo_minimo) + '.' : ''}</li>`).join('')}</ul>` : '<p class="note">Nenhuma declarada.</p>'}<p class="note">O bot pede estes valores à pessoa antes de operar e os guarda só no cofre do cliente. O Fóton nunca os recebe.</p><p class="note" style="margin-top:8px">Autonomia: ${esc(b.definicao.autonomia)}</p></div>
      <h3 style="font-size:17px">Propostas de melhoria</h3>
      <div class="card" style="overflow:auto"><table class="stack"><thead><tr><th>Proposta</th><th>Autor</th><th>Quando</th><th></th></tr></thead><tbody id="bdprops"></tbody></table></div>
      <h3 style="font-size:17px">Histórico de versões</h3>
@@ -690,6 +707,9 @@ async function abrirBot(id) {
      <details class="card"><summary>Documentos que o bot consome hoje (${b.documentos.length})</summary><ul style="padding-top:10px">${b.documentos.map(d => `<li>${esc(d.titulo)} <span class="note">${esc([d.cofre, d.setor, d.atribuicao].filter(Boolean).join(' › '))}${d.status === 'pendente' ? ' · pendente' : ''}</span></li>`).join('') || '<li class="muted">Nenhum.</li>'}</ul></details>`;
     tabelaPropostas($('#bdprops'), b.propostas, false);
     $('#bvolta').onclick = carregarBots;
+    $('#bskp').onclick = async () => { try { const sk = await api('/skills-padrao'); formSkillPadrao(sk[0]); } catch (e) { toast(e.message); } };
+    if ($('#bapro')) $('#bapro').onclick = async () => { try { const r = await api(`/bots/${b.id}/aprovar`, json({})); mostrarUrl(r.url, b); abrirBot(b.id); } catch (e) { toast(e.message); } };
+    if ($('#brecu')) $('#brecu').onclick = async () => { if (!await confirmar('Recusar bot', 'O cadastro é arquivado e nenhuma URL é gerada.', 'Recusar')) return; try { await api(`/bots/${b.id}/recusar`, json({})); abrirBot(b.id); } catch (e) { toast(e.message); } };
     $('#bedc').onclick = () => formBot(b);
     $('#bedd').onclick = () => formDefinicao(b);
     $('#bprev').onclick = async () => { try { const p = await api(`/bots/${b.id}/previa`); modal('Pacote para ' + (CLIENTES[p.cliente] || p.cliente), `<p class="note" style="margin-bottom:10px">${p.formato_suposto ? 'Formato SUPOSTO: o formato real do cliente ainda não foi confirmado. ' : ''}${esc(p.memoria_local || '')}</p>${p.arquivos.map(a => `<h4>${esc(a.caminho)}</h4><pre>${esc(a.conteudo)}</pre>`).join('')}`); } catch (e) { toast(e.message); } };
@@ -706,7 +726,7 @@ async function abrirBot(id) {
 function mostrarUrl(url, b) {
   modal('URL do bot ' + b.nome, `<p style="margin-bottom:10px"><b>Copie agora:</b> por segurança, a URL completa não aparece de novo. Quem tiver esta URL fala com o Fóton como este bot.</p>
    <div class="card url"><code id="burlv" style="word-break:break-all">${esc(url)}</code></div>
-   <ol style="margin:12px 0 0 18px" class="note"><li>No ${esc(CLIENTES[b.cliente] || 'cliente')}, informe esta URL como origem do bot (o manifesto traz instruções, regras, skills e o endereço do MCP: <code>…/mcp</code>).</li><li>Desligue a memória local do cliente (regra de ouro).</li><li>O bot consulta a URL uma vez por dia e só baixa o que mudou.</li></ol>`, url);
+   <ol style="margin:12px 0 0 18px" class="note"><li>No ${esc(CLIENTES[b.cliente] || 'cliente')}, informe esta URL como origem do bot (o manifesto traz instruções, regras, skills e o endereço do MCP: <code>…/mcp</code>).</li><li>Desligue a memória local do cliente (regra de ouro).</li><li>O bot consulta a URL uma vez por dia e só baixa o que mudou.</li><li>Abrir a URL só lê a configuração. Para o bot buscar conhecimento e propor melhorias, conecte também o MCP (<code>…/mcp</code>) no cliente.</li><li><b>Não cole esta URL em chats, e-mails ou documentos.</b> Se vazar, volte aqui e use Gerar URL nova ou Revogar URL: a antiga para de funcionar na hora.</li></ol>`, url);
 }
 
 // Seletor de nós: cofre > setor > atribuição > documento, com busca. Marcar um nível cobre os de baixo.
@@ -751,6 +771,7 @@ async function formBot(b) {
      <span class="note">O bot só encontra no MCP e só recebe no manifesto o que estiver marcado. Marcar um nível inclui tudo abaixo dele, inclusive documentos novos.</span></div>
     <label class="fld" style="max-width:none">Onde grava aprendizados<select id="fbg" class="btn">${opcoesGravacao(b?.gravacao)}</select></label>
     ${eu.papel === 'admin' ? `<label class="fld" style="max-width:none">Aplicativo OAuth vinculado <span class="note">(opcional: para clientes que entram por login OAuth em vez da URL)</span><select id="fbo" class="btn"><option value="">Nenhum</option>${apps.map(c => `<option value="${esc(c.client_id)}" ${b?.oauth_client_id === c.client_id ? 'selected' : ''}>${esc(c.nome)} (${esc(c.client_id)})</option>`).join('')}</select></label>` : ''}
+    <div class="card warn" id="fbperm" style="margin-top:10px"></div>
     ${novo ? `${sec('3. Credenciais necessárias')}${credEditor([])}
     ${sec('4. Observações para o bot')}${REGRA_FIXA}
     <label class="fld" style="max-width:none">Observações <span class="note">(linguagem natural; entram nas regras depois da regra de ouro)</span><textarea id="fbo2" rows="3" placeholder="Ex.: Responda sempre em português, de forma objetiva."></textarea></label>
@@ -759,6 +780,8 @@ async function formBot(b) {
     <div class="row"><button class="btn pri" type="submit">${novo ? 'Cadastrar e gerar URL' : 'Salvar'}</button><button class="btn" type="button" id="fbcancel">Cancelar</button></div>
   </form>`);
   if (novo) credLigar();
+  const perm = () => { const adm = ($('#fbt')?.value || 'normal') === 'admin'; $('#fbperm').innerHTML = '<b>Permissões mínimas recomendadas no ' + esc(CLIENTES[$('#fbc').value] || 'cliente') + '</b><ul style="margin:6px 0 0 18px">' + (adm ? PERM.admin : PERM.normal).concat(PERM.sensivel).map(x => `<li>${esc(x)}</li>`).join('') + '</ul>'; };
+  perm(); $('#fbc').onchange = perm; if ($('#fbt')) $('#fbt').onchange = perm;
   const box = $('#fbnos');
   const ajustar = () => { box.querySelectorAll('input').forEach(i => { i.disabled = false; }); box.querySelectorAll('input:checked').forEach(i => i.closest('li').querySelectorAll(':scope > ul input').forEach(f => { f.checked = true; f.disabled = true; })); };
   box.addEventListener('change', ajustar); ajustar();
@@ -778,14 +801,19 @@ async function formBot(b) {
     } catch (err) { $('#fberr').textContent = err.message; }
   };
 }
-const credLinha = c => `<div class="credrow" data-oe="${esc(c.onde_obter || '')}" data-em="${esc(c.escopo_minimo || '')}" style="display:grid;grid-template-columns:1.1fr 1.6fr 120px auto;gap:8px;margin-bottom:6px">
-  <input class="cn" placeholder="Nome (ex.: Omie - chave do app)" value="${esc(c.nome || '')}" maxlength="80">
+const PERM = {normal: ['Dê ao bot só a pasta de trabalho dele; não libere o computador inteiro nem outras pastas.', 'Libere só as ferramentas de que ele precisa (por exemplo, leitura), sem executar comandos livres.', 'Ações com efeito fora (enviar mensagem, pagar, dar baixa, transmitir) sempre pedem confirmação humana.'], admin: ['Bot admin só edita a própria definição e cadastra bots novos como pendentes: uma pessoa aprova no portal.', 'Mesmo assim, restrinja o computador à pasta de trabalho e não deixe o bot mexer em configurações do serviço.', 'Nunca dê a ele acesso ao cofre de senhas de outras pessoas.'], sensivel: ['Se o bot usa credenciais (e-mail, banco, ERP): use contas com o menor escopo possível e não compartilhe o cofre entre pessoas diferentes.']};
+const TIPOS_CRED = {login: 'Login (usuário e senha)', chave_api: 'Chave de API', token: 'Token', outro: 'Outro'};
+const credLinha = c => `<div class="credrow" data-oe="${esc(c.onde_obter || '')}" data-em="${esc(c.escopo_minimo || '')}" style="display:grid;grid-template-columns:1fr 1fr 1.2fr 1fr 90px 110px auto;gap:6px;margin-bottom:6px">
+  <input class="cn" placeholder="Nome (ex.: Contas de e-mail)" value="${esc(c.nome || '')}" maxlength="80" title="Nome para a pessoa entender; o cofre do cliente não guarda nome de item">
+  <input class="cs" placeholder="Serviço ou site (ex.: Gmail)" value="${esc(c.servico || '')}" maxlength="200">
   <input class="cd" placeholder="Para que serve" value="${esc(c.descricao || '')}" maxlength="500">
+  <select class="ct btn">${Object.entries(TIPOS_CRED).map(([k, v]) => `<option value="${k}" ${(c.tipo || 'login') === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+  <input class="cq" placeholder="Qtd." value="${esc(c.quantidade === undefined ? '1' : c.quantidade === 'variavel' ? 'variável' : String(c.quantidade))}" title="Número, ou &quot;variável&quot; quando a pessoa decide quantas (ex.: contas de e-mail)">
   <select class="co btn"><option value="1">Obrigatória</option><option value="0" ${c.obrigatoria === false ? 'selected' : ''}>Opcional</option></select>
   <button type="button" class="btn cx" title="Remover">✕</button></div>`;
 function credEditor(lista) {
   return `<div class="fld" style="max-width:none"><span style="font-size:13px;font-weight:600">Credenciais necessárias</span>
-    <span class="note">O bot pede estas credenciais à pessoa antes de operar e as guarda só no cofre do ${'OpenBot ou GrokBot'}, em cada máquina. <b>Não existe campo de valor: o valor nunca é guardado no Fóton</b> (texto com cara de senha ou chave é recusado).</span>
+    <span class="note">Descreva cada credencial por serviço ou site, tipo e quantidade (use “variável” quando a pessoa decide quantas, como contas de e-mail a monitorar). O bot pede à pessoa antes de operar e confere o cofre do cliente por site e usuário, não por nome de item. Quem guarda é o próprio OpenBot ou GrokBot, em cada máquina. <b>Não existe campo de valor: o valor nunca é guardado no Fóton</b> (texto com cara de senha ou chave é recusado).</span>
     <div id="credbox">${(lista || []).map(credLinha).join('')}</div>
     <div><button type="button" class="btn" id="credadd">+ Adicionar credencial</button></div></div>`;
 }
@@ -796,7 +824,8 @@ function credLigar() {
 }
 function credLer() {
   return [...document.querySelectorAll('#credbox .credrow')].map(r => ({nome: r.querySelector('.cn').value.trim(), descricao: r.querySelector('.cd').value.trim(),
-    onde_obter: r.dataset.oe, escopo_minimo: r.dataset.em, obrigatoria: r.querySelector('.co').value === '1'})).filter(c => c.nome || c.descricao);
+    onde_obter: r.dataset.oe, escopo_minimo: r.dataset.em, obrigatoria: r.querySelector('.co').value === '1', servico: r.querySelector('.cs').value.trim(), tipo: r.querySelector('.ct').value,
+    quantidade: /^vari/i.test(r.querySelector('.cq').value.trim()) ? 'variavel' : (parseInt(r.querySelector('.cq').value, 10) || 1)})).filter(c => c.nome || c.descricao);
 }
 const REGRA_FIXA = `<div class="fld" style="max-width:none"><span style="font-size:13px;font-weight:600">Regra de ouro (fixa)</span><p class="note" style="border-left:3px solid var(--sol,#f5b800);padding-left:10px">Toda a memória e todas as instruções do bot vêm do Fóton: ele não grava memória local e orienta a subir no portal. Esta regra vai sempre primeiro e não é editável; as observações abaixo entram depois dela.</p></div>`;
 function formDefinicao(b) {

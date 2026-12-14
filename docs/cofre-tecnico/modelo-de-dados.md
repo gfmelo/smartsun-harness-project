@@ -54,8 +54,9 @@ O esquema é criado e migrado em `Base._criar_esquema()` a cada inicialização.
 
 | Tabela | Conteúdo |
 |---|---|
-| `bots` | cadastro: `chave` única, `nome`, `dono`, `tipo` (`normal`/`admin`), `cliente`, `consumo` (JSON de nós e documentos), `gravacao` (JSON ou NULL), `situacao` (`ativo`/`pausado`/`arquivado`), `token_hash` (**sha256** da URL; NULL = revogada), `token_prefixo`, `oauth_client_id`, `versao` publicada, último contato e estado informado |
+| `bots` | (`situacao` também pode ser `aguardando`: cadastrado por um bot, sem token até um admin aprovar) cadastro: `chave` única, `nome`, `dono`, `tipo` (`normal`/`admin`), `cliente`, `consumo` (JSON de nós e documentos), `gravacao` (JSON ou NULL), `situacao` (`ativo`/`pausado`/`arquivado`), `token_hash` (**sha256** da URL; NULL = revogada), `token_prefixo`, `oauth_client_id`, `versao` publicada, último contato e estado informado |
 | `bot_versoes` | definição neutra (JSON) de cada versão, `hash`, `nota`, `autor`, `origem` (`cadastro`/`portal`/`proposta`/`reversao`); `UNIQUE(bot_id, numero)`; nunca muda |
+| `skills_padrao` | texto ajustado pelo admin das skills que todo bot recebe (`nome`, `conteudo`, `autor`); sem linha = texto padrão do código |
 | `bot_propostas` | `titulo`, `descricao`, `definicao` proposta (ou NULL = só texto), `base_versao`, `autor`, `origem` (`bot`/`portal`), `situacao`, quem decidiu e a versão criada |
 
 Ver [Catálogo de bots](catalogo-de-bots.md).

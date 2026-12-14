@@ -95,6 +95,18 @@ necessárias (nome, descrição, obrigatória ou opcional; sem campo de valor) e
 não editável). Botões "Cadastrar e gerar URL" e "Cancelar". Na edição de um bot existente, credenciais e
 observações mudam em "Editar instruções" (publicação ou proposta, como o resto da definição).
 
+## Conexão, submissão de bots e ajuda (v0.7)
+
+O primeiro teste real mostrou que o OpenBot só lia a URL como página. O manifesto passou a ensinar, em linguagem
+simples, como conectar o MCP (`como_conectar`: caminho 1 pela URL do bot; caminho 2 pelo login da pessoa, com o
+aviso de que o e-mail e a senha do Fóton são pedidos na autenticação do MCP) e traz `se_algo_der_errado` (9 problemas
+comuns com a solução de cada um), `permissoes_recomendadas` e `GUIA_DE_AJUDA` (o bot diagnostica e conduz a pessoa
+em vez de repetir o erro). A ferramenta `submeter_bot` cria o cadastro `aguardando`; só bot admin com pessoa admin
+é aprovado na hora ([ADR 0012](decisoes/0012-submissao-de-bots-por-bots.md)). Recusas voltam como `ok=false` com
+`o_que_fazer` e `exemplo_correto`. A skill `criar-bot` (`catalogo.SKILL_CRIAR_BOT`) vai em todo manifesto, pacote e
+`meu_bot`; o admin ajusta o texto no portal (tabela `skills_padrao`). Credenciais: serviço, tipo e quantidade.
+[SUPOSIÇÃO] o OpenBot consegue criar agentes sozinho pelas próprias ferramentas e aceitar MCP por URL sem OAuth.
+
 ## Adaptadores por cliente
 
 `catalogo.RENDERIZADORES`. [SUPOSIÇÃO] OpenBot e GrokBot recebem o mesmo pacote genérico: `AGENTS.md`

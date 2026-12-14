@@ -44,9 +44,9 @@ ficam aqui nem no Git: ficam na VPS, em `conhecimento/`.
 
 ## Estado em 14/dez/2026
 
-- v0.5.0 (catálogo de bots, [nota](catalogo-de-bots.md)) no branch `claude/project-thread-1eamoe`, a
+- v0.7.0 (inclui v0.6 e v0.5; catálogo de bots, [nota](catalogo-de-bots.md)) no branch `claude/project-thread-1eamoe`, a
   partir do branch de deploy da v0.4; em uso na VPS de teste da KingHost. A `main` está vazia (sem PR).
-- 57 testes passando com o embedder de teste (`hash`).
+- 61 testes passando com o embedder de teste (`hash`).
 - Validado na WSL `harness-vps` (Ubuntu 24.04): saúde, ingestão, busca, portal e
   carga de 15 bots com o modelo real (0 erros, p50 152 ms, p95 345 ms, ~690 MiB de RAM).
 - Deploy na VPS HostGator adiado; ensaio na VPS KingHost feito em 14/dez (v0.5.0).

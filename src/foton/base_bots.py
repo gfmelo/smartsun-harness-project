@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 PREFIXO_TOKEN = "ftb_"
 TIPOS_BOT = ("normal", "admin")
 CLIENTES_BOT = ("openbot", "grokbot", "outro")
-SITUACOES_BOT = ("ativo", "pausado", "arquivado")
+SITUACOES_BOT = ("ativo", "pausado", "arquivado", "aguardando")  # aguardando: cadastrado por um bot, sem URL
 
 
 def _agora() -> str:
@@ -59,7 +59,7 @@ class BotsMixin:
                 cliente TEXT NOT NULL DEFAULT 'openbot',  -- openbot | grokbot | outro
                 consumo TEXT NOT NULL DEFAULT '[]',   -- JSON: [{cofre, setor?, atribuicao?} | {documento}]
                 gravacao TEXT,                        -- JSON {cofre, setor, atribuicao?}; NULL = não grava
-                situacao TEXT NOT NULL DEFAULT 'ativo',   -- ativo | pausado | arquivado
+                situacao TEXT NOT NULL DEFAULT 'ativo',   -- ativo | pausado | arquivado | aguardando
                 token_hash TEXT UNIQUE,               -- sha256 do token da URL; NULL = URL revogada
                 token_prefixo TEXT,                   -- começo do token, só para reconhecer
                 token_criado_em TEXT,
@@ -71,6 +71,12 @@ class BotsMixin:
                 ultimo_hash TEXT,                     -- hash que o bot informou ter aplicado
                 ultima_situacao TEXT,                 -- ok | erro | modificado
                 ultima_mensagem TEXT
+            );
+            CREATE TABLE IF NOT EXISTS skills_padrao (   -- texto ajustado pelo admin das skills que todo bot recebe
+                nome TEXT PRIMARY KEY,
+                conteudo TEXT NOT NULL,
+                autor TEXT NOT NULL,
+                atualizado_em TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS bots_dono ON bots(dono);
             CREATE INDEX IF NOT EXISTS bots_oauth ON bots(oauth_client_id);
@@ -158,24 +164,29 @@ class BotsMixin:
 
     # ------------------------------------------------------------- escrita
     def criar_bot(self, *, chave: str, nome: str, descricao: str, dono: str, tipo: str, cliente: str,
-                  consumo: list, gravacao: dict | None, definicao: dict) -> tuple[int, str]:
-        """Cria o bot com a versão 1 publicada e devolve (id, token). O token só existe aqui."""
-        token, agora = novo_token(), _agora()
+                  consumo: list, gravacao: dict | None, definicao: dict,
+                  aguardando: bool = False, autor: str | None = None) -> tuple[int, str | None]:
+        """Cria o bot com a versão 1 publicada e devolve (id, token). O token só existe aqui.
+
+        aguardando=True (bot cadastrado por outro bot): sem URL e sem token até um administrador aprovar."""
+        token, agora = (None if aguardando else novo_token()), _agora()
         with self._lock_escrita, self._escrita as db:
             if db.execute("SELECT 1 FROM bots WHERE chave=?", (chave,)).fetchone():
                 raise ValueError("já existe um bot com este nome")
             cur = db.execute(
-                "INSERT INTO bots(chave, nome, descricao, dono, tipo, cliente, consumo, gravacao, token_hash, "
-                "token_prefixo, token_criado_em, versao, criado_em, atualizado_em) VALUES (?,?,?,?,?,?,?,?,?,?,?,1,?,?)",
+                "INSERT INTO bots(chave, nome, descricao, dono, tipo, cliente, consumo, gravacao, situacao, token_hash, "
+                "token_prefixo, token_criado_em, versao, criado_em, atualizado_em) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)",
                 (chave, nome, descricao, dono, tipo, cliente, json.dumps(consumo, ensure_ascii=False),
-                 json.dumps(gravacao, ensure_ascii=False) if gravacao else None, _sha(token), token[:10], agora,
-                 agora, agora),
+                 json.dumps(gravacao, ensure_ascii=False) if gravacao else None,
+                 "aguardando" if aguardando else "ativo", _sha(token) if token else None,
+                 token[:10] if token else None, agora if token else None, agora, agora),
             )
             bot_id = cur.lastrowid
             db.execute(
                 "INSERT INTO bot_versoes(bot_id, numero, definicao, hash, nota, autor, origem, criado_em) "
                 "VALUES (?,1,?,?,?,?,'cadastro',?)",
-                (bot_id, json.dumps(definicao, ensure_ascii=False), hash_json(definicao), "Cadastro", dono, agora),
+                (bot_id, json.dumps(definicao, ensure_ascii=False), hash_json(definicao),
+                 "Cadastro por bot" if aguardando else "Cadastro", autor or dono, agora),
             )
         return bot_id, token
 
@@ -195,6 +206,31 @@ class BotsMixin:
         with self._lock_escrita, self._escrita as db:
             cur = db.execute(f"UPDATE bots SET {', '.join(sets)}, atualizado_em=? WHERE id=?", (*args, _agora(), bot_id))
             return cur.rowcount > 0
+
+    def skills_padrao_editadas(self) -> dict[str, dict]:
+        return {r["nome"]: dict(r) for r in self._ler("SELECT * FROM skills_padrao")}
+
+    def salvar_skill_padrao(self, nome: str, conteudo: str, autor: str) -> None:
+        with self._lock_escrita, self._escrita as db:
+            db.execute("INSERT INTO skills_padrao(nome, conteudo, autor, atualizado_em) VALUES (?,?,?,?) "
+                       "ON CONFLICT(nome) DO UPDATE SET conteudo=excluded.conteudo, autor=excluded.autor, "
+                       "atualizado_em=excluded.atualizado_em", (nome, conteudo, autor, _agora()))
+
+    def restaurar_skill_padrao(self, nome: str) -> bool:
+        with self._lock_escrita, self._escrita as db:
+            return db.execute("DELETE FROM skills_padrao WHERE nome=?", (nome,)).rowcount > 0
+
+    def contar_bots_aguardando(self, dono: str) -> int:
+        return next(iter(self._ler("SELECT COUNT(*) AS n FROM bots WHERE dono=? AND situacao='aguardando'", (dono,))))["n"]
+
+    def aprovar_bot_aguardando(self, bot_id: int) -> str | None:
+        """Ativa um bot que um bot cadastrou e gera a URL dele. None se não estiver aguardando."""
+        token = novo_token()
+        with self._lock_escrita, self._escrita as db:
+            cur = db.execute("UPDATE bots SET situacao='ativo', token_hash=?, token_prefixo=?, token_criado_em=?, "
+                             "atualizado_em=? WHERE id=? AND situacao='aguardando'",
+                             (_sha(token), token[:10], _agora(), _agora(), bot_id))
+        return token if cur.rowcount else None
 
     def trocar_token_bot(self, bot_id: int) -> str | None:
         """Gera uma URL nova; a anterior para de funcionar na hora."""

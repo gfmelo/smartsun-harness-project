@@ -761,7 +761,7 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         if novo or "gravacao" in d:
             mud["gravacao"] = catalogo.validar_gravacao(d.get("gravacao"), leitor)
         if "situacao" in d:
-            if d["situacao"] not in SITUACOES_BOT:
+            if d["situacao"] not in SITUACOES_BOT or d["situacao"] == "aguardando":
                 raise ValueError("situação: ativo, pausado ou arquivado")
             mud["situacao"] = d["situacao"]
         if "oauth_client_id" in d and not novo:
@@ -817,6 +817,8 @@ def criar_portal(config: Config, base: Base) -> Starlette:
             "documentos": docs,
             "regra_de_ouro": catalogo.REGRA_DE_OURO,
             "regra_credenciais": catalogo.REGRA_CREDENCIAIS,
+            "permissoes_recomendadas": catalogo.permissoes_recomendadas(b["tipo"], (versoes[0]["definicao"] if versoes else {}).get("credenciais") or []),
+            "como_conectar": catalogo.como_conectar("<URL do bot>", b["cliente"], _url_bot(req, "x").rsplit("/b/", 1)[0]),
         })
 
     async def bots_editar(req: Request, usuario: dict):
@@ -826,6 +828,8 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         d = await _corpo(req)
         if d is None:
             return _erro("envie JSON", 415)
+        if b["situacao"] == "aguardando" and "situacao" in d:
+            return _erro("este bot foi cadastrado por outro bot: use Aprovar ou Recusar", 409)
         try:
             mud = await run_in_threadpool(_campos_bot, d, usuario, False)
         except PermissionError as e:
@@ -867,9 +871,66 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         b, erro = await run_in_threadpool(_meu_bot, req, usuario)
         if erro:
             return erro
+        if b["situacao"] == "aguardando":
+            return _erro("bot aguardando aprovação: aprove o cadastro para gerar a URL", 409)
         token = await run_in_threadpool(base.trocar_token_bot, b["id"])
         await run_in_threadpool(base.auditar, usuario["email"], "bot.url.trocar", f"bot:{b['chave']}", None)
         return _json({"url": _url_bot(req, token)})
+
+    async def bots_aprovar(req: Request, usuario: dict):
+        """Admin aprova o cadastro feito por um bot: o bot passa a existir e a URL é gerada agora."""
+        if usuario.get("papel") != "admin":
+            return _erro("só administradores", 403)
+        b, erro = await run_in_threadpool(_meu_bot, req, usuario)
+        if erro:
+            return erro
+        if b["situacao"] != "aguardando":
+            return _erro("este bot não está aguardando aprovação", 409)
+        if not b["consumo"]:
+            return _erro("escolha o que o bot consome (Editar cadastro) antes de aprovar", 409)
+        token = await run_in_threadpool(base.aprovar_bot_aguardando, b["id"])
+        await run_in_threadpool(base.auditar, usuario["email"], "bot.aprovar", f"bot:{b['chave']}", {"consumo": b["consumo"]})
+        return _json({"url": _url_bot(req, token)})
+
+    async def bots_recusar(req: Request, usuario: dict):
+        if usuario.get("papel") != "admin":
+            return _erro("só administradores", 403)
+        b, erro = await run_in_threadpool(_meu_bot, req, usuario)
+        if erro:
+            return erro
+        if b["situacao"] != "aguardando":
+            return _erro("este bot não está aguardando aprovação", 409)
+        await run_in_threadpool(lambda: base.atualizar_bot(b["id"], situacao="arquivado"))
+        await run_in_threadpool(base.auditar, usuario["email"], "bot.recusar", f"bot:{b['chave']}", None)
+        return _json({"ok": True})
+
+    async def skills_padrao_listar(req: Request, usuario: dict):
+        return _json(await run_in_threadpool(catalogo.skills_padrao, base))
+
+    async def skills_padrao_salvar(req: Request, usuario: dict):
+        if usuario.get("papel") != "admin":
+            return _erro("só administradores", 403)
+        nome = req.path_params["nome"]
+        if nome not in catalogo.SKILLS_PADRAO:
+            return _erro("skill padrão não encontrada", 404)
+        d = await _corpo(req)
+        if d is None:
+            return _erro("envie JSON", 415)
+        try:
+            conteudo = catalogo.validar_texto(d.get("conteudo"), "texto", 20_000, obrigatorio=True)
+        except ValueError as e:
+            return _erro(str(e), 400)
+        await run_in_threadpool(base.salvar_skill_padrao, nome, conteudo, usuario["email"])
+        await run_in_threadpool(base.auditar, usuario["email"], "bot.skill_padrao.salvar", f"skill:{nome}", {"tamanho": len(conteudo)})
+        return _json({"ok": True})
+
+    async def skills_padrao_restaurar(req: Request, usuario: dict):
+        if usuario.get("papel") != "admin":
+            return _erro("só administradores", 403)
+        nome = req.path_params["nome"]
+        await run_in_threadpool(base.restaurar_skill_padrao, nome)
+        await run_in_threadpool(base.auditar, usuario["email"], "bot.skill_padrao.restaurar", f"skill:{nome}", None)
+        return _json({"ok": True})
 
     async def bots_revogar_url(req: Request, usuario: dict):
         b, erro = await run_in_threadpool(_meu_bot, req, usuario)
@@ -1005,6 +1066,11 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         Route("/api/v1/bots/{id}/definicao", protegido(bots_definicao), methods=["POST"]),
         Route("/api/v1/bots/{id}/url", protegido(bots_nova_url), methods=["POST"]),
         Route("/api/v1/bots/{id}/url", protegido(bots_revogar_url), methods=["DELETE"]),
+        Route("/api/v1/skills-padrao", protegido(skills_padrao_listar), methods=["GET"]),
+        Route("/api/v1/skills-padrao/{nome}", protegido(skills_padrao_salvar), methods=["PUT"]),
+        Route("/api/v1/skills-padrao/{nome}", protegido(skills_padrao_restaurar), methods=["DELETE"]),
+        Route("/api/v1/bots/{id}/aprovar", protegido(bots_aprovar), methods=["POST"]),
+        Route("/api/v1/bots/{id}/recusar", protegido(bots_recusar), methods=["POST"]),
         Route("/api/v1/bots/{id}/reverter", protegido(bots_reverter), methods=["POST"]),
         Route("/api/v1/bots/{id}/versoes/{n}", protegido(bots_versao), methods=["GET"]),
         Route("/api/v1/bots/{id}/previa", protegido(bots_previa), methods=["GET"]),
