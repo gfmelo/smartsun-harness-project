@@ -119,3 +119,6 @@ acompanha a versão lógica.
 
 - Servidor MCP com RAG: SQLite + sqlite-vec + FTS5, fastembed em CPU, ingestão de md/txt/pdf/docx,
   cabeçalho YAML do modelo de rotina, aprendizados pendentes, Docker + Caddy (`6602e18`).
+
+## Correção de HTTPS por IP no branch 1eamoe (15/dez)
+- O branch 1eamoe não tinha o commit e9d21bf (FOTON_TLS=ip, default_sni, perfil shortlived). Sem ele o Caddy emite certificado interno para o IP e o handshake falha. O commit foi trazido para o branch (cherry-pick); a VPS sem domínio precisa de `FOTON_TLS=ip` no `.env`.
