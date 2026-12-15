@@ -39,6 +39,13 @@ HTML, CSS e JavaScript puros em `src/foton/portal_web/`, sem framework e sem bui
 A CSP só permite scripts do próprio site; fontes vêm do Google Fonts (`fonts.googleapis.com`
 e `fonts.gstatic.com`). O mapa é desenhado em JavaScript próprio (sem biblioteca de grafo).
 
+## Revisão de propostas (v0.8.2)
+
+Item do menu da conta (`#revisao`, classe `so-admin`), só administradores. `GET /api/v1/revisao` lista os documentos
+pendentes que não são `documento` (rotinas e aprendizados); `POST /api/v1/revisao/{id}/decidir` com `aprovar`
+(verdadeiro ou falso) e `motivo` opcional aprova ou rejeita (409 se não está pendente; 403 para quem não é admin). O
+texto completo vem de `GET /api/v1/documentos/{id}`.
+
 ## Aba Bots (v0.5)
 
 Lista de bots (o admin vê todos), cadastro com seletor de nós (árvore cofre > setor > atribuição >

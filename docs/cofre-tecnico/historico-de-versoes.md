@@ -3,7 +3,7 @@ id: historico-de-versoes
 titulo: Histórico de versões
 tipo: referencia
 status: publicado
-versao_foton: "0.8.1"
+versao_foton: "0.8.2"
 atualizado_em: "2026-12-13"
 fontes: [pyproject.toml, src/foton/__init__.py]
 relacionados: [indice, lacunas-e-pendencias]
@@ -14,6 +14,16 @@ tags: [versoes, changelog]
 
 Versões lógicas do projeto. Desde a v0.4 o número do pacote (`pyproject.toml` e `__init__.py`)
 acompanha a versão lógica.
+
+## v0.8.2 (15/dez/2026): revisão de propostas no portal
+
+- Nova tela **Revisão de propostas** no menu da conta (junto de Usuários e acessos), só para administradores: oculta
+  para os demais e bloqueada na API (403). Lista as rotinas (`propor_documento`) e os aprendizados pendentes dos bots,
+  com texto completo, quem propôs (bot de origem), onde ficam e botões Aprovar e Rejeitar, com motivo opcional.
+- Tudo na auditoria: `documento.aprovar` e `documento.rejeitar`, com título, origem, autor, nó e motivo.
+- `foton listar --origem rotina` passa a funcionar.
+- Antes só havia `foton aprovar/rejeitar <id>` na linha de comando.
+- Não aplicada na VPS até o Glaucio confirmar; a v0.8.1 e a v0.8.2 podem ir juntas.
 
 ## v0.8.1 (15/dez/2026): recusas do MCP explicadas
 

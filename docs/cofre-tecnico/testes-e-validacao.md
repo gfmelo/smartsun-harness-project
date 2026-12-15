@@ -17,7 +17,7 @@ tags: [testes, pytest, carga, validacao]
 ```bash
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
-pytest -q            # 67 testes, ~7 s, sem rede (embedder hash)
+pytest -q            # 68 testes, ~7 s, sem rede (embedder hash)
 ```
 
 | Arquivo | Cobre |

@@ -44,6 +44,7 @@ tags: [seguranca, oauth, sessao, segredos]
 | Credenciais (v0.6) | o Fóton só declara quais credenciais o bot precisa, sem campo de valor; `segredos.exigir_sem_segredo` recusa valores com cara de segredo em definição, propostas, aprendizados e documentos ingeridos (heurística); o valor fica no cofre do cliente ([ADR 0011](decisoes/0011-credenciais-ficam-no-cofre-do-cliente.md)) |
 | Auto-aprovação (v0.8) | bot `admin` de dono admin só aprova sozinho instruções, regras e observações da própria definição; skills, credenciais, autonomia e modelo esperam uma pessoa |
 | Recusas do MCP (v0.8.1) | `mcp.recusado` na auditoria com o motivo, sem o token; URL do bot inválida ou de bot parado responde 404/403 sem dica de OAuth |
+| Revisão de documentos propostos (v0.8.2) | só administradores veem e decidem (menu oculto e API 403); `documento.aprovar` e `documento.rejeitar` na auditoria |
 | Propostas de bot | até 20 pendentes e 50 por dia por bot; aprovação do admin; auto-aprovação só para bot `admin` de dono admin, só da definição do bot, com auditoria `ator=automatico` |
 
 ## Riscos conhecidos

@@ -1,3 +1,3 @@
 """Fóton: a base de conhecimento dos agentes da SmartSun."""
 
-__version__ = "0.8.1"
+__version__ = "0.8.2"

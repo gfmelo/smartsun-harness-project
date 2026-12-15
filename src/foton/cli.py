@@ -142,7 +142,7 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("listar", help="lista documentos")
     s.add_argument("--cofre")
-    s.add_argument("--origem", choices=["documento", "aprendizado"])
+    s.add_argument("--origem", choices=["documento", "aprendizado", "rotina"])
     s.add_argument("--status", choices=[STATUS_APROVADO, STATUS_PENDENTE, STATUS_REJEITADO])
 
     s = sub.add_parser("ver", help="mostra um documento")

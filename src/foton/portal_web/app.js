@@ -9,7 +9,7 @@ const lembrar = k => { try { return localStorage.getItem(k); } catch (e) { retur
 
 const CORES = ['#3FD0C9', '#FF8A3D', '#7AA7FF', '#F27BA8', '#9BE15D', '#B79CFF', '#FFD166'];
 const CINZA = '#98A2B3';
-const TT = {mapa: [null, 'Seu grafo. Sua biblioteca. Um cofre por vez.'], skills: ['Skills', 'Seu cofre no seu agente.'], agentes: ['Agentes', 'Conhecimento com propósito.'], docs: ['Documentação', 'Conecte seu agente ao Fóton.'], conexoes: ['Conexões', 'Os agentes que você autorizou.'], usuarios: ['Usuários', 'Quem acessa o quê.'], bots: ['Bots', 'Cadastro, URL e governança dos bots.']};
+const TT = {mapa: [null, 'Seu grafo. Sua biblioteca. Um cofre por vez.'], skills: ['Skills', 'Seu cofre no seu agente.'], agentes: ['Agentes', 'Conhecimento com propósito.'], docs: ['Documentação', 'Conecte seu agente ao Fóton.'], conexoes: ['Conexões', 'Os agentes que você autorizou.'], usuarios: ['Usuários', 'Quem acessa o quê.'], revisao: ['Revisão', 'Propostas dos bots aguardando uma pessoa.'], bots: ['Bots', 'Cadastro, URL e governança dos bots.']};
 
 let eu = null, cofre = null, mapa = null;
 
@@ -93,10 +93,11 @@ async function route() {
   $$('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === h));
   $('#sttl').textContent = TT[h][1];
   titulo(h);
-  if (h === 'usuarios' && eu.papel !== 'admin') { location.hash = 'mapa'; return; }
+  if ((h === 'usuarios' || h === 'revisao') && eu.papel !== 'admin') { location.hash = 'mapa'; return; }
   if (!mapa) await carregarMapa();
   if (h === 'conexoes') carregarConexoes();
   if (h === 'usuarios') carregarAdmin();
+  if (h === 'revisao') carregarRevisao();
   if (h === 'bots') carregarBots();
   if (h === 'mapa') requestAnimationFrame(() => { size(); if (!fitted) { fit(); fitted = 1; } acordar(); });
   window.scrollTo(0, 0);
@@ -556,7 +557,7 @@ async function carregarAdmin() {
     });
   } catch (e) { $('#ulista').innerHTML = `<tr><td colspan="6" class="erro">${esc(e.message)}</td></tr>`; }
 }
-const ACOES = {'mcp.recusado': 'MCP recusou um acesso', 'bot.criar': 'Cadastrou bot', 'bot.editar': 'Alterou bot', 'bot.url.trocar': 'Gerou URL nova de bot', 'bot.url.revogar': 'Revogou URL de bot', 'bot.versao.publicar': 'Publicou versão de bot', 'bot.reverter': 'Reverteu bot', 'bot.proposta': 'Proposta de bot', 'bot.proposta.aprovar': 'Aprovou proposta de bot', 'bot.proposta.rejeitar': 'Rejeitou proposta de bot', 'bot.memoria_local': 'Pediram memória local ao bot', 'bot.estado.erro': 'Bot falhou ao atualizar', 'bot.estado.modificado': 'Bot com arquivos alterados localmente', 'usuario.criar': 'Criou usuário', 'usuario.editar': 'Alterou usuário', 'cliente.salvar': 'Salvou aplicativo', 'cliente.desativar': 'Desativou aplicativo', 'cliente.aprovar': 'Aprovou aplicativo', 'cliente.registrar': 'Aplicativo se registrou', 'conexao.revogar': 'Revogou conexão', 'oauth.autorizar': 'Autorizou agente', 'oauth.negar': 'Negou agente'};
+const ACOES = {'documento.aprovar': 'Aprovou documento proposto', 'documento.rejeitar': 'Rejeitou documento proposto', 'mcp.recusado': 'MCP recusou um acesso', 'bot.criar': 'Cadastrou bot', 'bot.editar': 'Alterou bot', 'bot.url.trocar': 'Gerou URL nova de bot', 'bot.url.revogar': 'Revogou URL de bot', 'bot.versao.publicar': 'Publicou versão de bot', 'bot.reverter': 'Reverteu bot', 'bot.proposta': 'Proposta de bot', 'bot.proposta.aprovar': 'Aprovou proposta de bot', 'bot.proposta.rejeitar': 'Rejeitou proposta de bot', 'bot.memoria_local': 'Pediram memória local ao bot', 'bot.estado.erro': 'Bot falhou ao atualizar', 'bot.estado.modificado': 'Bot com arquivos alterados localmente', 'usuario.criar': 'Criou usuário', 'usuario.editar': 'Alterou usuário', 'cliente.salvar': 'Salvou aplicativo', 'cliente.desativar': 'Desativou aplicativo', 'cliente.aprovar': 'Aprovou aplicativo', 'cliente.registrar': 'Aplicativo se registrou', 'conexao.revogar': 'Revogou conexão', 'oauth.autorizar': 'Autorizou agente', 'oauth.negar': 'Negou agente'};
 $('#audet').addEventListener('toggle', async e => {
   if (!e.target.open) return;
   try { const r = await api('/admin/auditoria'); $('#aulista').innerHTML = r.map(a => `<tr><td>${quando(a.quando || a.criado_em || a.em)}</td><td>${esc(a.ator)}</td><td>${esc(ACOES[a.acao] || a.acao)}</td><td>${esc(a.alvo || '')}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nada registrado.</td></tr>'; }
@@ -671,6 +672,27 @@ function formSkillPadrao(x) {
   $('#fskx').onclick = () => dlg.close();
   $('#fsk').onsubmit = async e => { e.preventDefault(); if (!adm) return; try { await api('/skills-padrao/' + encodeURIComponent(x.nome), json({conteudo: $('#fskc').value}, 'PUT')); dlg.close(); toast('Skill salva'); carregarBots(); } catch (err) { $('#fskerr').textContent = err.message; } };
   if ($('#fskrest')) $('#fskrest').onclick = async () => { if (!await confirmar('Restaurar', 'Volta ao texto padrão do Fóton.', 'Restaurar')) return; try { await api('/skills-padrao/' + encodeURIComponent(x.nome), {method: 'DELETE'}); dlg.close(); toast('Texto padrão restaurado'); carregarBots(); } catch (err) { toast(err.message); } };
+}
+const ORIGEM_DOC = {rotina: 'Rotina nova', aprendizado: 'Aprendizado'};
+async function carregarRevisao() {
+  try {
+    const lista = await api('/revisao');
+    $('#rvlista').innerHTML = lista.length ? lista.map(d => `<tr><td><b>${esc(d.titulo)}</b><br><span class="tag am">${esc(ORIGEM_DOC[d.origem] || d.origem)}</span></td><td>${esc([d.cofre, d.setor_nome || d.setor, d.atribuicao_nome || d.atribuicao].filter(Boolean).join(' › '))}</td><td>${esc(d.autor || '—')}</td><td>${quando(d.atualizado_em)}</td><td><button class="btn sm pri" data-rvver="${d.id}">Ler e decidir</button></td></tr>`).join('') : '<tr><td colspan="5" class="muted">Nada aguardando revisão.</td></tr>';
+    $$('#rvlista [data-rvver]').forEach(b => b.onclick = () => revisarDocumento(lista.find(d => d.id === +b.dataset.rvver)));
+  } catch (e) { $('#rvlista').innerHTML = `<tr><td colspan="5" class="erro">${esc(e.message)}</td></tr>`; }
+}
+async function revisarDocumento(d) {
+  let doc;
+  try { doc = await api('/documentos/' + d.id); } catch (e) { toast(e.message); return; }
+  modal('Revisar: ' + d.titulo, `<p class="note">${esc(ORIGEM_DOC[d.origem] || d.origem)} · proposto por <b>${esc(d.autor || '—')}</b> · ${esc([d.cofre, d.setor_nome || d.setor, d.atribuicao_nome || d.atribuicao].filter(Boolean).join(' › '))} · ${quando(d.atualizado_em)}</p>
+    <pre style="white-space:pre-wrap;max-height:48vh;overflow:auto">${esc(doc.conteudo)}</pre>
+    <label class="fld" style="max-width:none">Motivo <span class="note">(opcional, fica na auditoria)</span><input id="rvmot" maxlength="500"></label>
+    <p class="erro" id="rverr" role="alert"></p>
+    <div class="row"><button class="btn pri" id="rvapr">Aprovar</button><button class="btn" id="rvrej">Rejeitar</button><button class="btn" id="rvx">Fechar</button></div>`);
+  $('#rvx').onclick = () => dlg.close();
+  const decidir = async aprovar => { try { await api(`/revisao/${d.id}/decidir`, json({aprovar, motivo: $('#rvmot').value.trim()})); dlg.close(); toast(aprovar ? 'Documento aprovado' : 'Documento rejeitado'); carregarRevisao(); } catch (e) { $('#rverr').textContent = e.message; } };
+  $('#rvapr').onclick = () => decidir(true);
+  $('#rvrej').onclick = () => decidir(false);
 }
 function tabelaPropostas(alvo, props, comBot) {
   const col = comBot ? 5 : 4;

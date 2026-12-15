@@ -610,3 +610,37 @@ def test_diagnostico_dos_apps_oauth(tmp_path):
     linhas = diagnostico_oauth(tmp_path / "d.db")
     assert any("bot a (ativo)" in l for l in linhas) and not any(l.startswith("ATENÇÃO") for l in linhas)
     assert diagnostico_oauth(tmp_path / "nao-existe.db") == []
+
+
+# ------------------------------------------------------------- v0.8.2: revisão de propostas no portal (só admin)
+def test_revisao_de_rotinas_e_aprendizados_so_admin(ambiente):
+    cliente, base, docs = ambiente
+    _entrar(cliente, "adm@exemplo.com", "senha-admin-123")
+    bot = _criar_bot(cliente, nome="Aurora", consumo=[{"cofre": "administrativo", "setor": "financeiro"}],
+                     gravacao={"cofre": "administrativo", "setor": "financeiro"})
+    mcp = _caminho(bot["url"]) + "/mcp"
+    rot = _conteudo(_ferramenta(cliente, mcp, "propor_documento", DOC))["documento_id"]
+    apr = _conteudo(_ferramenta(cliente, mcp, "gravar_aprendizado", {
+        "titulo": "Feriado", "conteudo": "No feriado, pagar no próximo dia útil sem multa.", "setor": "financeiro"}))["documento_id"]
+    lista = cliente.get("/api/v1/revisao").json()
+    por_id = {d["id"]: d for d in lista}
+    assert set(por_id) == {rot, apr} and por_id[rot]["origem"] == "rotina" and por_id[rot]["autor"]
+    assert "Objetivo" in cliente.get(f"/api/v1/documentos/{rot}").json()["conteudo"]
+    # aprovar e rejeitar, com auditoria; o que já foi decidido não decide de novo
+    assert cliente.post(f"/api/v1/revisao/{rot}/decidir", json={"aprovar": True, "motivo": "ok"}).status_code == 200
+    assert cliente.post(f"/api/v1/revisao/{apr}/decidir", json={"aprovar": False}).status_code == 200
+    assert cliente.post(f"/api/v1/revisao/{rot}/decidir", json={"aprovar": True}).status_code == 409
+    assert cliente.post(f"/api/v1/revisao/{rot}/decidir", json={"aprovar": "sim"}).status_code == 400
+    assert base.obter(rot)[0].status == "aprovado" and base.obter(apr)[0].status == "rejeitado"
+    assert cliente.get("/api/v1/revisao").json() == []
+    acoes = {a["acao"]: a for a in base.auditoria()}
+    assert acoes["documento.aprovar"]["ator"] == "adm@exemplo.com" and acoes["documento.aprovar"]["detalhes"]["motivo"] == "ok"
+    assert "documento.rejeitar" in acoes
+    # documento comum aprovado não entra na fila
+    assert cliente.post("/api/v1/revisao/%d/decidir" % list(docs.values())[0], json={"aprovar": False}).status_code == 409
+    # membro não vê nem decide
+    _sair(cliente)
+    _entrar(cliente)
+    assert cliente.get("/api/v1/revisao").status_code == 403
+    assert cliente.post(f"/api/v1/revisao/{rot}/decidir", json={"aprovar": False}).status_code == 403
+    assert base.obter(rot)[0].status == "aprovado"

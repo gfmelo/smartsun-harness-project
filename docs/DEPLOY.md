@@ -150,7 +150,7 @@ primeiro download ele pode ser apagado.
 docker compose up -d --build              # Fóton + Caddy; imagem e dependências com versão fixa
 docker compose logs -f foton              # Ctrl+C para sair
 docker compose exec foton foton diagnostico
-curl -s http://127.0.0.1:8000/saude       # {"ok":true,"versao":"0.8.1"}
+curl -s http://127.0.0.1:8000/saude       # {"ok":true,"versao":"0.8.2"}
 curl -sI https://<DOMINIO>/saude          # HTTP/2 200, certificado emitido pelo Caddy
 ```
 

@@ -453,6 +453,39 @@ def criar_portal(config: Config, base: Base) -> Starlette:
             "atualizado_em": d.atualizado_em, "conteudo": conteudo,
         })
 
+    async def revisao_listar(req: Request, usuario: dict):
+        """Rotinas e aprendizados que bots propuseram e ainda esperam uma pessoa (só administradores)."""
+        docs = await run_in_threadpool(lambda: base.listar(status=STATUS_PENDENTE))
+        rot = _rotulos()
+        return _json([{
+            "id": d.id, "titulo": d.titulo, "origem": d.origem, "autor": d.autor, "cofre": d.cofre,
+            "setor": d.setor, "setor_nome": nome_exibicao(d.setor, rot, "setor"),
+            "atribuicao": d.atribuicao, "atribuicao_nome": nome_exibicao(d.atribuicao, rot, "atribuicao"),
+            "tags": d.tags, "atualizado_em": d.atualizado_em,
+        } for d in docs if d.origem != "documento"])
+
+    async def revisao_decidir(req: Request, usuario: dict):
+        try:
+            doc_id = int(req.path_params["id"])
+        except ValueError:
+            return _erro("documento não encontrado", 404)
+        d = await _corpo(req)
+        if d is None or not isinstance(d.get("aprovar"), bool):
+            return _erro("envie JSON com aprovar: true ou false", 400)
+        achado = await run_in_threadpool(base.obter, doc_id)
+        if not achado or achado[0].status != STATUS_PENDENTE or achado[0].origem == "documento":
+            return _erro("este documento não está aguardando revisão", 409)
+        aprovar = d["aprovar"]
+        motivo = str(d.get("motivo") or "").strip()[:500]
+        await run_in_threadpool(base.definir_status, doc_id, STATUS_APROVADO if aprovar else STATUS_REJEITADO)
+        await run_in_threadpool(
+            base.auditar, usuario["email"], "documento.aprovar" if aprovar else "documento.rejeitar",
+            f"documento:{doc_id}",
+            {"titulo": achado[0].titulo, "origem": achado[0].origem, "autor": achado[0].autor,
+             "cofre": achado[0].cofre, "setor": achado[0].setor, "atribuicao": achado[0].atribuicao,
+             **({"motivo": motivo} if motivo else {})})
+        return _json({"ok": True, "situacao": "aprovado" if aprovar else "rejeitado"})
+
     async def busca(req: Request, usuario: dict):
         q = (req.query_params.get("q") or "").strip()[:500]
         cofre = normalizar(req.query_params.get("cofre"))
@@ -1049,6 +1082,8 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         Route("/api/v1/oauth/decidir", protegido(oauth_decidir), methods=["POST"]),
         Route("/api/v1/conexoes", protegido(minhas_conexoes), methods=["GET"]),
         Route("/api/v1/conexoes/{id}", protegido(revogar_minha_conexao), methods=["DELETE"]),
+        Route("/api/v1/revisao", so_admin(revisao_listar), methods=["GET"]),
+        Route("/api/v1/revisao/{id}/decidir", so_admin(revisao_decidir), methods=["POST"]),
         Route("/api/v1/admin/usuarios", so_admin(admin_usuarios), methods=["GET"]),
         Route("/api/v1/admin/usuarios", so_admin(admin_criar_usuario), methods=["POST"]),
         Route("/api/v1/admin/usuarios/{email}", so_admin(admin_editar_usuario), methods=["PATCH"]),

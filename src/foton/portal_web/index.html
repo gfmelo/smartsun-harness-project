@@ -101,7 +101,7 @@
    <div class="t"><h1 id="ttl">Administrativo</h1><p id="sttl"></p></div>
    <select class="btn" id="selcofre" aria-label="Cofre"></select>
       <div class="menu"><button class="btn" id="cfg" aria-haspopup="true" aria-expanded="false"><svg class="ico"><use href="#i-user"/></svg>Conta ▾</button>
-    <div class="menu-lista card" id="cfgmenu" hidden><a href="#bots">Bots</a><a href="#conexoes">Minhas conexões</a><a href="#usuarios" class="so-admin">Usuários e acessos</a></div></div>
+    <div class="menu-lista card" id="cfgmenu" hidden><a href="#bots">Bots</a><a href="#conexoes">Minhas conexões</a><a href="#usuarios" class="so-admin">Usuários e acessos</a><a href="#revisao" class="so-admin">Revisão de propostas</a></div></div>
    <button class="btn" id="sobre">Conheça o projeto <svg class="ico"><use href="#i-out"/></svg></button>
    <button class="btn sair">Sair</button>
   </header>
@@ -230,6 +230,12 @@
   </div></section>
 
   <!-- USUÁRIOS (só admin) -->
+  <!-- REVISÃO DE PROPOSTAS (só administradores) -->
+  <section class="pane" id="p-revisao"><div class="wrap">
+   <div><span class="kick">Administração</span><h2 style="font-size:28px;margin:6px 0 4px">Revisão de propostas</h2><p class="muted">Rotinas e aprendizados que os bots propuseram e ainda não foram revisados. Leia o texto completo antes de decidir: aprovado vira conhecimento confiável; rejeitado sai da busca.</p></div>
+   <div class="card" style="overflow:auto"><table class="stack"><thead><tr><th>Proposta</th><th>Onde</th><th>Bot de origem</th><th>Quando</th><th></th></tr></thead><tbody id="rvlista"></tbody></table></div>
+  </div></section>
+
   <section class="pane" id="p-usuarios"><div class="wrap">
    <div class="row" style="justify-content:space-between"><div><span class="kick">Administração</span><h2 style="font-size:28px;margin:6px 0 4px">Usuários e acessos</h2><p class="muted">Quem entra no portal, o papel de cada um e os cofres, setores e atribuições que pode ver. Os agentes conectados por cada pessoa herdam esse acesso.</p></div><button class="btn pri" id="unovo">Novo usuário</button></div>
    <div class="card" style="overflow:auto"><table class="stack"><thead><tr><th>Pessoa</th><th>Papel</th><th>Acesso</th><th>Conexões</th><th>Situação</th><th></th></tr></thead><tbody id="ulista"></tbody></table></div>
