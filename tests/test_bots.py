@@ -180,7 +180,8 @@ def test_mcp_pela_url_respeita_selecao(ambiente):
     assert not ok.get("isError")
     fora = _ferramenta(cliente, mcp, "gravar_aprendizado", {"titulo": "Fiscal", "conteudo": "Uma regra fiscal nova qualquer aqui.",
                                                            "setor": "fiscal", "atribuicao": "entrada-de-notas"})
-    assert fora.get("isError")
+    fora = _conteudo(fora)
+    assert fora["ok"] is False and "contas-a-pagar" in fora["erro"] and fora["o_que_fazer"]
     aviso = _conteudo(_ferramenta(cliente, mcp, "avisar_memoria_local", {"resumo": "Pediu para lembrar do fornecedor X"}))
     assert aviso["registrado"]
     assert any(a["acao"] == "bot.memoria_local" for a in base.auditoria())
@@ -486,3 +487,70 @@ def test_skill_padrao_criar_bot(ambiente):
     assert cliente.get("/api/v1/skills-padrao").json()[0]["editada"] is True
     assert cliente.delete("/api/v1/skills-padrao/criar-bot").status_code == 200
     assert cliente.get(caminho).json()["hash"] == m["hash"]
+
+
+# ------------------------------------------------------------- v0.8: gravação, propor_documento e auto-aprovação restrita
+DOC = {"titulo": "Monitoramento de e-mails do financeiro", "setor": "financeiro",
+       "conteudo": "# Objetivo\n\nLer as caixas indicadas e resumir cobranças, boletos e notas fiscais.\n\n## Passo a passo\n1. Abrir a caixa.\n2. Resumir."}
+
+
+def test_recusa_de_gravacao_explica_o_que_fazer(ambiente):
+    cliente, base, _ = ambiente
+    _entrar(cliente, "adm@exemplo.com", "senha-admin-123")
+    mcp = _caminho(_criar_bot(cliente, nome="Sem lugar", gravacao=None)["url"]) + "/mcp"
+    for ferramenta in ("gravar_aprendizado", "propor_documento"):
+        r = _conteudo(_ferramenta(cliente, mcp, ferramenta, DOC))
+        assert r["ok"] is False and "Onde grava aprendizados" in r["o_que_fazer"] and "Editar cadastro" in r["o_que_fazer"]
+        assert r["exemplo_correto"]
+
+
+def test_propor_documento_no_setor_inteiro(ambiente):
+    cliente, base, _ = ambiente
+    _entrar(cliente, "adm@exemplo.com", "senha-admin-123")
+    # a tela oferece o setor inteiro para quem pode gravar nele
+    nos = cliente.get("/api/v1/nos").json()
+    setor = next(s for c in nos if c["cofre"] == "administrativo" for s in c["setores"] if s["setor"] == "financeiro")
+    assert setor["grava"] is True
+    bot = _criar_bot(cliente, nome="Aurora", consumo=[{"cofre": "administrativo", "setor": "financeiro"}],
+                     gravacao={"cofre": "administrativo", "setor": "financeiro"})
+    mcp = _caminho(bot["url"]) + "/mcp"
+    r = _conteudo(_ferramenta(cliente, mcp, "propor_documento", DOC))  # direto na raiz do setor
+    assert r["status"] == "pendente" and r["setor"] == "financeiro" and not r["atribuicao"]
+    doc = base.obter(r["documento_id"])[0]
+    assert doc.origem == "rotina" and doc.status == "pendente" and "/rotinas/" in doc.caminho
+    r2 = _conteudo(_ferramenta(cliente, mcp, "propor_documento", DOC | {"titulo": "Outra rotina", "atribuicao": "contas-a-pagar"}))
+    assert r2["atribuicao"] == "contas-a-pagar"
+    # outro setor: recusa didática com o lugar permitido
+    fora = _conteudo(_ferramenta(cliente, mcp, "propor_documento", DOC | {"setor": "fiscal"}))
+    assert fora["ok"] is False and "financeiro" in fora["erro"]
+    # conteúdo com segredo e conteúdo curto: recusa com exemplo
+    assert _conteudo(_ferramenta(cliente, mcp, "propor_documento", DOC | {"conteudo": "senha: Omie2024!x " * 5}))["ok"] is False
+    assert _conteudo(_ferramenta(cliente, mcp, "propor_documento", DOC | {"conteudo": "curto"}))["ok"] is False
+    # membro só com uma atribuição não pode escolher o setor inteiro
+    _sair(cliente)
+    _entrar(cliente)
+    nos = cliente.get("/api/v1/nos").json()
+    setor = next(s for c in nos if c["cofre"] == "administrativo" for s in c["setores"] if s["setor"] == "financeiro")
+    assert setor["grava"] is False
+    r = cliente.post("/api/v1/bots", json={"nome": "Ana bot", "cliente": "openbot", "definicao": DEF,
+                                           "consumo": [{"cofre": "administrativo", "setor": "financeiro"}],
+                                           "gravacao": {"cofre": "administrativo", "setor": "financeiro"}})
+    assert r.status_code == 400
+
+
+def test_bot_admin_so_aprova_sozinho_instrucoes(ambiente):
+    cliente, base, _ = ambiente
+    _entrar(cliente, "adm@exemplo.com", "senha-admin-123")
+    bot = _criar_bot(cliente, tipo="admin", nome="Bot chefe")
+    url = _caminho(bot["url"])
+    ok = cliente.post(url + "/propostas", json={"titulo": "Regra", "descricao": "x" * 30,
+                                                "definicao": DEF | {"regras": ["Nova regra."]}}).json()
+    assert ok["automatica"] is True and "propor_documento" in ok["aviso"]
+    # skill nova e credencial nova esperam uma pessoa
+    nova = DEF | {"skills": DEF["skills"] + [{"nome": "Cobrança", "descricao": "x", "conteudo": "Passo 1"}]}
+    r = cliente.post(url + "/propostas", json={"titulo": "Skill", "descricao": "x" * 30, "definicao": nova}).json()
+    assert r["automatica"] is False and r["situacao"] == "pendente" and "skills" in r["aviso"]
+    r = cliente.post(url + "/propostas", json={"titulo": "Cred", "descricao": "x" * 30,
+                                               "definicao": DEF | {"credenciais": [{"nome": "Omie"}]}}).json()
+    assert r["automatica"] is False
+    assert cliente.get(url).json()["definicao"]["skills"] == DEF["skills"]

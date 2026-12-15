@@ -177,6 +177,14 @@ SE_ALGO_DER_ERRADO = [
                     "peça ao responsável para marcar em Fóton > Bots > Editar cadastro."},
 ]
 
+FERRAMENTA_CERTA = (
+    "Qual ferramenta usar: gravar_aprendizado para registrar algo que você aprendeu (exceção, correção, atalho); "
+    "propor_documento para CRIAR uma rotina, tarefa ou documento no cofre; propor_melhoria_bot só para mudar o SEU "
+    "comportamento (instruções, regras); submeter_bot para criar um bot novo. Nunca use propor_melhoria_bot para "
+    "criar documentos do cofre: isso mudaria as suas instruções e não a base. Se a gravação for recusada por falta "
+    "de permissão, não procure outro caminho: explique à pessoa o que fazer (a recusa diz) e espere."
+)
+
 COMO_CRIAR_BOTS = {
     "quando": "Quando a pessoa pedir para criar um bot (um agente novo no OpenBot ou no GrokBot).",
     "passos": [
@@ -530,6 +538,7 @@ def _agents_md(m: dict, memoria_local: str) -> str:
                        + (f" Escopo mínimo: {c['escopo_minimo']}." if c["escopo_minimo"] else "")]
     else:
         partes += ["- (este bot não declara credenciais)"]
+    partes += ["", "## Qual ferramenta usar", "", FERRAMENTA_CERTA, ""]
     partes += ["", "## Se algo der errado", "", GUIA_DE_AJUDA, ""]
     for x in SE_ALGO_DER_ERRADO:
         partes += [f"- **{x['problema']}** {x['o_que_fazer']}"]
@@ -624,8 +633,32 @@ def registrar_proposta(base, cadastro: dict, *, titulo: Any, descricao: Any, def
                                   autor=autor, origem=origem)
     base.auditar(autor, "bot.proposta", f"bot:{cadastro['chave']}", {"proposta": pid, "com_definicao": nova is not None})
     dono = base.usuario(cadastro["dono"]) or {}
-    if origem == "bot" and cadastro["tipo"] == "admin" and dono.get("papel") == "admin" and dono.get("ativo"):
-        r = base.decidir_proposta_bot(pid, aprovar=True, ator="automatico", motivo="bot do tipo admin")
-        base.auditar("automatico", "bot.proposta.aprovar", f"bot:{cadastro['chave']}", {"proposta": pid, **r})
-        return {"id": pid, **r, "automatica": True}
+    admin_ok = origem == "bot" and cadastro["tipo"] == "admin" and dono.get("papel") == "admin" and dono.get("ativo")
+    if admin_ok:
+        mudou = _campos_alterados(base, cadastro, nova)
+        fora = sorted(mudou - CAMPOS_AUTO_APROVADOS)
+        if not fora:
+            r = base.decidir_proposta_bot(pid, aprovar=True, ator="automatico", motivo="bot do tipo admin")
+            base.auditar("automatico", "bot.proposta.aprovar", f"bot:{cadastro['chave']}", {"proposta": pid, **r})
+            return {"id": pid, **r, "automatica": True,
+                    "aviso": "Isto mudou a SUA definição (instruções, regras ou observações), não a base de conhecimento. "
+                             "Para criar uma rotina ou documento no cofre, use propor_documento."}
+        return {"id": pid, "situacao": "pendente", "versao": None, "automatica": False,
+                "aviso": f"Mesmo sendo bot admin, mudanças em {', '.join(fora)} esperam a aprovação de uma pessoa no portal. "
+                         "Avise a pessoa para abrir Fóton > Bots > o bot e aprovar a proposta."}
     return {"id": pid, "situacao": "pendente", "versao": None, "automatica": False}
+
+
+# O que o bot admin aprova sozinho na própria definição. Skills, credenciais, autonomia e modelo
+# ampliam o poder do bot e esperam uma pessoa (v0.8).
+CAMPOS_AUTO_APROVADOS = {"instrucoes", "regras", "observacoes"}
+
+
+def _campos_alterados(base, cadastro: dict, nova: dict | None) -> set[str]:
+    """Campos da definição que a proposta muda em relação à versão publicada. Proposta só de texto não muda nenhum."""
+    if nova is None:
+        return set()
+    versao = base.bot_versao(cadastro["id"])
+    atual = {**DEFINICAO_INICIAL, **(versao["definicao"] if versao else {})}
+    atual["credenciais"] = validar_credenciais(atual.get("credenciais"))
+    return {k for k in nova if nova[k] != atual.get(k)}

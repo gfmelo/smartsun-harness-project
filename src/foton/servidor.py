@@ -55,7 +55,7 @@ gravar_aprendizado.
 """
 
 INSTRUCOES = (INSTRUCOES + "\n" + catalogo.REGRA_DE_OURO + "\n\n" + catalogo.REGRA_CREDENCIAIS + "\n\n"
-              + catalogo.GUIA_DE_AJUDA + "\n\nQuando pedirem para criar um bot: chame meu_bot e siga a skill criar-bot (em skills_padrao): "
+              + catalogo.GUIA_DE_AJUDA + "\n\n" + catalogo.FERRAMENTA_CERTA + "\n\nQuando pedirem para criar um bot: chame meu_bot e siga a skill criar-bot (em skills_padrao): "
               "uma entrevista curta, uma pergunta por vez, com exemplos se a pessoa errar; resuma, peça confirmação e só então "
               "crie o agente e use submeter_bot. Resumo dos passos: " + " ".join(catalogo.COMO_CRIAR_BOTS["passos"]) + "\n")
 
@@ -271,6 +271,87 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
             if d.status != STATUS_REJEITADO
         ]
 
+    def _recusa_gravacao(bot: Bot, cofre_n: str, setor: str | None, atribuicao: str | None) -> dict[str, Any]:
+        """Recusa de gravação que diz o que fazer, conforme o bot tenha ou não onde gravar."""
+        onde = bot.escopo_texto() if bot.escrita else []
+        pedido = "/".join(x for x in (cofre_n, normalizar(setor), normalizar(atribuicao)) if x)
+        if not onde:
+            return _recusa(
+                f"Este bot não tem permissão para gravar em {pedido}: no cadastro dele não há um lugar de gravação.",
+                "Peça a um administrador do Fóton: portal > Bots > abra este bot > Editar cadastro > \"Onde grava "
+                "aprendizados\" > escolha o setor ou a atribuição > Salvar. Depois tente de novo. Enquanto isso, "
+                "não grave por outro caminho: diga à pessoa que o documento ficou pendente dessa permissão.",
+                {"onde_grava": "administrativo/financeiro"})
+        return _recusa(
+            f"Este bot só pode gravar em: {', '.join(onde)}. O pedido era {pedido}.",
+            "Use o cofre, o setor e a atribuição desse lugar (veja a ferramenta identidade). Se o conteúdo precisa ir "
+            "para outro lugar, peça a um administrador que amplie o cadastro do bot (portal > Bots > Editar cadastro).",
+            {"cofre": onde[0].split("/")[0], "setor": (onde[0].split("/") + [None, None])[1]})
+
+    def _registrar_documento(bot: Bot, *, titulo: str, conteudo: str, setor: str, atribuicao: str | None,
+                             cofre: str | None, tags: list[str] | None, fonte: str | None, origem: str,
+                             pasta: str, minimo: int) -> dict[str, Any]:
+        if bot.escopos is not None and ESCOPO_PROPOR not in bot.escopos:
+            raise PermissionError("Esta conexão não tem o escopo conhecimento:propor")
+        cofre_n = normalizar(cofre) or normalizar(config.cofre_padrao)
+        _cofres(bot, cofre_n)
+        titulo = titulo.strip()
+        conteudo = conteudo.strip()
+        if len(titulo) < 3 or len(conteudo) < minimo:
+            return _recusa(f"Título (mín. 3 caracteres) e conteúdo (mín. {minimo}) são obrigatórios.",
+                           "Escreva um título curto e um conteúdo completo, que outra pessoa entenda sem contexto.",
+                           {"titulo": "Pagamento em feriado", "conteudo": "Quando o vencimento cair em feriado, pagar no próximo dia útil."})
+        if len(conteudo) > 20_000:
+            return _recusa("Conteúdo muito longo (máx. 20.000 caracteres).", "Divida em documentos menores, um assunto por vez.")
+        if not normalizar(setor):
+            return _recusa("Faltou informar o setor.", "Informe o setor (veja estrutura_conhecimento ou identidade).", "financeiro")
+        if not bot.pode_gravar(cofre_n, normalizar(setor), normalizar(atribuicao)):
+            return _recusa_gravacao(bot, cofre_n, setor, atribuicao)
+        hoje = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        if bot is not BOT_LOCAL and base.aprendizados_desde(bot.nome, hoje.isoformat(timespec="seconds")) >= (
+            config.aprendizados_por_dia
+        ):
+            raise PermissionError(f"Limite de {config.aprendizados_por_dia} aprendizados por dia atingido")
+
+        relacionados: dict[int, str] = {}
+        for r in base.buscar(f"{titulo}\n{conteudo}", limite=10, cofres=[cofre_n], setor=setor):
+            relacionados.setdefault(r.documento_id, r.titulo)
+            if len(relacionados) == 3:
+                break
+        texto = f"# {titulo}\n\n{conteudo}"
+        if fonte:
+            texto += f"\n\nFonte: {fonte}"
+        carimbo = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
+        try:
+            doc_id, _ = base.salvar_documento(
+                caminho=f"{cofre_n}/{pasta}/{carimbo}-{_slug(titulo)}",
+                titulo=titulo,
+                conteudo=texto,
+                trechos=dividir(texto, config.tamanho_trecho, config.sobreposicao),
+                cofre=cofre_n,
+                setor=setor,
+                atribuicao=atribuicao,
+                origem=origem,
+                status=STATUS_PENDENTE,
+                autor=bot.nome,
+                tags=tags or [],
+            )
+        except ValueError as e:
+            if "segredo" not in str(e):
+                raise
+            return _recusa(str(e), "Apague a senha, chave ou token do texto e descreva só o que foi aprendido, sem o valor. "
+                                   "Explique à pessoa que credenciais ficam no cofre do OpenBot ou do GrokBot, nunca no Fóton.",
+                           {"titulo": "Como entrar no Omie", "conteudo": "O acesso ao Omie usa o login da equipe; peça o acesso ao responsável."})
+        return {
+            "documento_id": doc_id,
+            "status": STATUS_PENDENTE,
+            "autor": bot.nome,
+            "cofre": cofre_n,
+            "setor": normalizar(setor),
+            "atribuicao": normalizar(atribuicao),
+            "relacionados": [{"documento_id": i, "titulo": t} for i, t in relacionados.items()],
+        }
+
     @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False))
     def gravar_aprendizado(
         titulo: str,
@@ -300,67 +381,42 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
         Nunca inclua senhas, tokens ou chaves: o texto com cara de credencial é recusado.
         """
         bot = _bot(ctx)
-        if bot.escopos is not None and ESCOPO_PROPOR not in bot.escopos:
-            raise PermissionError("Esta conexão não tem o escopo conhecimento:propor")
-        cofre_n = normalizar(cofre) or normalizar(config.cofre_padrao)
-        _cofres(bot, cofre_n)
-        titulo = titulo.strip()
-        conteudo = conteudo.strip()
-        if len(titulo) < 3 or len(conteudo) < 20:
-            raise ValueError("Título (mín. 3 caracteres) e conteúdo (mín. 20) são obrigatórios")
-        if len(conteudo) > 20_000:
-            raise ValueError("Conteúdo muito longo (máx. 20.000 caracteres)")
-        if not normalizar(setor):
-            raise ValueError("Informe o setor")
-        if not bot.pode_gravar(cofre_n, normalizar(setor), normalizar(atribuicao)):
-            raise PermissionError(
-                "Você só pode gravar aprendizados em: " + ", ".join(bot.escopo_texto())
-                + ". Informe setor e atribuição dentro desse escopo (veja a ferramenta identidade)."
-            )
-        hoje = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-        if bot is not BOT_LOCAL and base.aprendizados_desde(bot.nome, hoje.isoformat(timespec="seconds")) >= (
-            config.aprendizados_por_dia
-        ):
-            raise PermissionError(f"Limite de {config.aprendizados_por_dia} aprendizados por dia atingido")
+        return _registrar_documento(bot, titulo=titulo, conteudo=conteudo, setor=setor, atribuicao=atribuicao,
+                                    cofre=cofre, tags=tags, fonte=fonte, origem="aprendizado",
+                                    pasta="aprendizados", minimo=20)
 
-        relacionados: dict[int, str] = {}
-        for r in base.buscar(f"{titulo}\n{conteudo}", limite=10, cofres=[cofre_n], setor=setor):
-            relacionados.setdefault(r.documento_id, r.titulo)
-            if len(relacionados) == 3:
-                break
-        texto = f"# {titulo}\n\n{conteudo}"
-        if fonte:
-            texto += f"\n\nFonte: {fonte}"
-        carimbo = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
-        try:
-            doc_id, _ = base.salvar_documento(
-                caminho=f"{cofre_n}/aprendizados/{carimbo}-{_slug(titulo)}",
-                titulo=titulo,
-                conteudo=texto,
-                trechos=dividir(texto, config.tamanho_trecho, config.sobreposicao),
-                cofre=cofre_n,
-                setor=setor,
-                atribuicao=atribuicao,
-                origem="aprendizado",
-                status=STATUS_PENDENTE,
-                autor=bot.nome,
-                tags=tags or [],
-            )
-        except ValueError as e:
-            if "segredo" not in str(e):
-                raise
-            return _recusa(str(e), "Apague a senha, chave ou token do texto e descreva só o que foi aprendido, sem o valor. "
-                                   "Explique à pessoa que credenciais ficam no cofre do OpenBot ou do GrokBot, nunca no Fóton.",
-                           {"titulo": "Como entrar no Omie", "conteudo": "O acesso ao Omie usa o login da equipe; peça o acesso ao responsável."})
-        return {
-            "documento_id": doc_id,
-            "status": STATUS_PENDENTE,
-            "autor": bot.nome,
-            "cofre": cofre_n,
-            "setor": normalizar(setor),
-            "atribuicao": normalizar(atribuicao),
-            "relacionados": [{"documento_id": i, "titulo": t} for i, t in relacionados.items()],
-        }
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False))
+    def propor_documento(
+        titulo: str,
+        conteudo: str,
+        setor: str,
+        atribuicao: str | None = None,
+        cofre: str | None = None,
+        tags: list[str] | None = None,
+        fonte: str | None = None,
+        ctx: Context | None = None,
+    ) -> dict[str, Any]:
+        """Propõe um DOCUMENTO NOVO para o cofre, como uma rotina ou tarefa (por exemplo "Monitoramento de
+        e-mails do financeiro"). Entra como pendente: uma pessoa revisa e aprova no portal. Use esta ferramenta
+        quando a pessoa pedir para CRIAR uma rotina, tarefa ou documento na base. Para registrar algo que você
+        aprendeu numa conversa, use gravar_aprendizado. Para mudar o SEU comportamento (instruções, regras),
+        use propor_melhoria_bot: nunca para criar documentos.
+
+        Escreva a rotina com seções claras: objetivo, quando acontece, passo a passo, regras e exceções,
+        ferramentas usadas e o que precisa de aprovação humana. Nunca inclua senhas, chaves ou tokens.
+
+        Args:
+            titulo: nome da rotina ou documento.
+            conteudo: o texto completo, em Markdown.
+            setor: setor onde ele fica (ex.: "financeiro"). Pode gravar no setor inteiro se o seu cadastro permitir.
+            atribuicao: atribuição dentro do setor, ou vazio para ficar na raiz do setor.
+            cofre: cofre de destino. Padrão: "administrativo".
+            tags: palavras-chave opcionais.
+            fonte: de onde veio o pedido (ex.: "pedido do Glaucio em 15/12"). Opcional.
+        """
+        bot = _bot(ctx)
+        return _registrar_documento(bot, titulo=titulo, conteudo=conteudo, setor=setor, atribuicao=atribuicao,
+                                    cofre=cofre, tags=tags, fonte=fonte, origem="rotina", pasta="rotinas", minimo=50)
 
     @mcp.tool(annotations=ToolAnnotations(read_only_hint=True))
     def meu_bot(ctx: Context | None = None) -> dict[str, Any]:
@@ -395,9 +451,10 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
         definicao: dict[str, Any] | None = None,
         ctx: Context | None = None,
     ) -> dict[str, Any]:
-        """Propõe uma melhoria na SUA definição (instruções, regras, skills). Uma pessoa revisa no
-        portal; bots do tipo admin têm a proposta aprovada na hora. Use também quando alguém pedir
-        para você guardar uma instrução nova: em vez de memória local, proponha aqui.
+        """Propõe uma melhoria no SEU comportamento (instruções, regras, observações, skills). NÃO serve
+        para criar rotinas ou documentos do cofre: para isso use propor_documento. Uma pessoa revisa no
+        portal; bot do tipo admin tem aprovadas na hora só as mudanças de instruções, regras e observações.
+        Use também quando alguém pedir para você guardar uma instrução nova: em vez de memória local, proponha aqui.
 
         Args:
             titulo: resumo curto da melhoria.

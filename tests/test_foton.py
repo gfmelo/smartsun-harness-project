@@ -99,7 +99,7 @@ def test_ferramentas_mcp(base, pasta):
     nomes = {t.name for t in asyncio.run(mcp.list_tools())}
     assert nomes == {
         "identidade", "estrutura_conhecimento", "buscar_conhecimento", "ler_documento", "listar_documentos",
-        "gravar_aprendizado", "meu_bot", "propor_melhoria_bot", "avisar_memoria_local", "submeter_bot",
+        "gravar_aprendizado", "meu_bot", "propor_melhoria_bot", "avisar_memoria_local", "submeter_bot", "propor_documento",
     }
 
     _chamar(mcp, "gravar_aprendizado", {
@@ -122,8 +122,9 @@ def test_ferramentas_mcp(base, pasta):
 
 def test_gravar_aprendizado_valida(base):
     mcp = criar_servidor(Config(modelo_embeddings="hash"), base)
-    with pytest.raises(Exception):
-        _chamar(mcp, "gravar_aprendizado", {"titulo": "x", "conteudo": "curto", "setor": "financeiro"})
+    r = _chamar(mcp, "gravar_aprendizado", {"titulo": "x", "conteudo": "curto", "setor": "financeiro"})
+    dados = r.structured_content if hasattr(r, "structured_content") else r[1]
+    assert dados["ok"] is False and dados["o_que_fazer"] and dados["exemplo_correto"]
 
 
 def test_cabecalho_yaml(base, tmp_path):

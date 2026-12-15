@@ -39,9 +39,10 @@ Usuário desativado ou conexão revogada → `PermissionError` na próxima chama
 | `buscar_conhecimento(pergunta, cofre?, setor?, atribuicao?, limite=5, incluir_pendentes=true)` | leitura | `conhecimento:ler` | Busca híbrida; `limite` entre 1 e 20 |
 | `ler_documento(documento_id)` | leitura | `conhecimento:ler` | Documento completo; rejeitados e cofres sem acesso respondem "não encontrado" |
 | `listar_documentos(cofre?, setor?, atribuicao?, origem?)` | leitura | `conhecimento:ler` | Lista sem os rejeitados |
-| `gravar_aprendizado(titulo, conteudo, setor, atribuicao?, cofre?, tags?, fonte?)` | escrita | `conhecimento:propor` | Cria documento `aprendizado` com status `pendente` |
+| `gravar_aprendizado(titulo, conteudo, setor, atribuicao?, cofre?, tags?, fonte?)` | escrita | `conhecimento:propor` | Cria documento `aprendizado` com status `pendente`. Recusas (sem lugar de gravação, fora do escopo, segredo, texto curto) voltam como `ok=false` com `o_que_fazer` e `exemplo_correto` |
 | `meu_bot()` | leitura | bot cadastrado | Definição publicada, `papel_da_pessoa`, regra de ouro, consumo e documentos |
 | `propor_melhoria_bot(titulo, descricao, definicao?)` | escrita | bot cadastrado + `conhecimento:propor` | Proposta de mudança da própria definição; bot `admin` de dono admin é aprovado na hora |
+| `propor_documento(titulo, conteudo, setor, atribuicao?, cofre?, tags?, fonte?)` | escrita | `conhecimento:propor` | Propõe uma rotina ou documento novo (origem `rotina`, pasta `rotinas/`), pendente de revisão; grava onde o cadastro do bot permite, inclusive o setor inteiro |
 | `submeter_bot(nome, descricao, instrucoes, cliente?, tipo?, consumo?, credenciais?, observacoes?)` | escrita | bot cadastrado | Submete ao portal um bot criado no OpenBot/GrokBot. Fica `aguardando` (sem URL); aprovado na hora só se o bot que submete é `admin` e a pessoa é admin (devolve a URL). Recusas voltam como `ok=false` com `o_que_fazer` e `exemplo_correto` |
 | `avisar_memoria_local(resumo)` | escrita | bot cadastrado | Registra na auditoria (`bot.memoria_local`) um pedido de memória local |
 

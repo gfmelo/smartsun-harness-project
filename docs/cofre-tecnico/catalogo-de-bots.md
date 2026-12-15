@@ -107,6 +107,14 @@ em vez de repetir o erro). A ferramenta `submeter_bot` cria o cadastro `aguardan
 `meu_bot`; o admin ajusta o texto no portal (tabela `skills_padrao`). Credenciais: serviço, tipo e quantidade.
 [SUPOSIÇÃO] o OpenBot consegue criar agentes sozinho pelas próprias ferramentas e aceitar MCP por URL sem OAuth.
 
+## Gravação e documentos propostos (v0.8)
+
+Gravar fora do cadastro do bot é recusado com orientação. O lugar de gravação do bot é um nó cofre > setor
+(> atribuição): sem atribuição vale o setor inteiro, e a tela só o oferece a quem já grava no setor todo.
+`propor_documento` cria rotinas pendentes (pasta `rotinas/`, `origem=rotina`) e conta no mesmo limite diário dos
+aprendizados. `propor_melhoria_bot` não serve para documentos: o bot admin só aprova sozinho mudanças de
+`instrucoes`, `regras` e `observacoes` (`catalogo.CAMPOS_AUTO_APROVADOS`). `FERRAMENTA_CERTA` ensina qual usar.
+
 ## Adaptadores por cliente
 
 `catalogo.RENDERIZADORES`. [SUPOSIÇÃO] OpenBot e GrokBot recebem o mesmo pacote genérico: `AGENTS.md`
