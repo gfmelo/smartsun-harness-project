@@ -749,7 +749,12 @@ function filtrarNos(box, termo) {
 }
 function opcoesGravacao(atual) {
   const ops = ['<option value="">Não grava aprendizados</option>'];
-  nosArvore.forEach(c => c.setores.forEach(s => s.setor && s.atribuicoes.forEach(a => { if (!a.atribuicao || !a.grava) return; const v = JSON.stringify({cofre: c.cofre, setor: s.setor, atribuicao: a.atribuicao}); const sel = atual && atual.cofre === c.cofre && atual.setor === s.setor && atual.atribuicao === a.atribuicao; ops.push(`<option value="${esc(v)}" ${sel ? 'selected' : ''}>${esc(c.nome + ' › ' + s.nome + ' › ' + a.nome)}</option>`); })));
+  const marca = v => (atual && JSON.stringify(atual) === v ? ' selected' : '');
+  nosArvore.forEach(c => c.setores.forEach(s => {
+    if (!s.setor) return;
+    if (s.grava) { const v = JSON.stringify({cofre: c.cofre, setor: s.setor}); ops.push(`<option value='${esc(v)}'${marca(v)}>${esc(c.nome)} › ${esc(s.nome)} (setor inteiro: raiz e todas as atribuições)</option>`); }
+    s.atribuicoes.forEach(a => { if (!a.atribuicao || !a.grava) return; const v = JSON.stringify({cofre: c.cofre, setor: s.setor, atribuicao: a.atribuicao}); ops.push(`<option value='${esc(v)}'${marca(v)}>${esc(c.nome)} › ${esc(s.nome)} › ${esc(a.nome)}</option>`); });
+  }));
   return ops.join('');
 }
 async function formBot(b) {

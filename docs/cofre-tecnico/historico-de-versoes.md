@@ -3,7 +3,7 @@ id: historico-de-versoes
 titulo: Histórico de versões
 tipo: referencia
 status: publicado
-versao_foton: "0.7"
+versao_foton: "0.8"
 atualizado_em: "2026-12-13"
 fontes: [pyproject.toml, src/foton/__init__.py]
 relacionados: [indice, lacunas-e-pendencias]
@@ -14,6 +14,21 @@ tags: [versoes, changelog]
 
 Versões lógicas do projeto. Desde a v0.4 o número do pacote (`pyproject.toml` e `__init__.py`)
 acompanha a versão lógica.
+
+## v0.8.0 (15/dez/2026): gravação clara e documentos propostos por bots
+
+- Achado do teste real do bot Foton IA: a gravação foi recusada por falta de lugar de gravação (a mensagem vinha com a
+  lista vazia) e a tarefa foi parar, aprovada sozinha, na definição do próprio bot em vez do cofre.
+- Recusa de gravação didática: diz que falta o lugar de gravação e onde corrigir (Bots > Editar cadastro > Onde grava
+  aprendizados), ou em que lugares o bot pode gravar.
+- Ferramenta `propor_documento` (rotina ou documento novo, origem `rotina`, pendente de revisão).
+- "Onde grava aprendizados" passa a oferecer o **setor inteiro** (cofre > setor, vale para a raiz e todas as
+  atribuições), só a quem já pode gravar no setor todo; o servidor confere de novo ao salvar.
+- Bot admin só aprova sozinho mudanças de `instrucoes`, `regras` e `observacoes`; skills, credenciais, autonomia e
+  modelo esperam uma pessoa. A resposta avisa que mudou a definição do bot, não a base.
+- Instruções do MCP, AGENTS.md e descrições das ferramentas dizem qual ferramenta usar em cada caso.
+- Limite diário de aprendizados passa a contar também as rotinas propostas.
+- Não aplicada na VPS até o Glaucio confirmar. O papel de gestor de setor ficou para uma versão própria.
 
 ## v0.7.0 (14/dez/2026): conexão clara, submissão de bots e ajuda didática
 

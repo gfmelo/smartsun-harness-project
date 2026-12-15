@@ -119,7 +119,7 @@ def test_fluxo_completo_e_escopo_de_gravacao(ambiente):
     erro = _ferramenta(cliente, tok["access_token"], "gravar_aprendizado", {
         "titulo": "Nota fiscal", "conteudo": "Regra fiscal qualquer com tamanho suficiente.", "setor": "fiscal",
         "atribuicao": "entrada-de-notas"})
-    assert erro.get("isError")
+    assert erro["structuredContent"]["ok"] is False and erro["structuredContent"]["o_que_fazer"]
 
     # código é de uso único
     r = cliente.post("/token", data={"grant_type": "authorization_code", "code": tok["_code"],

@@ -229,7 +229,7 @@ O agente nunca vê a senha. Nunca peça senha, código ou token no chat, nem gra
 | Escopo | Permite |
 | --- | --- |
 | `conhecimento:ler` | `identidade`, `estrutura_conhecimento`, `buscar_conhecimento`, `ler_documento`, `listar_documentos` (obrigatório) |
-| `conhecimento:propor` | `gravar_aprendizado`, sempre como pendente |
+| `conhecimento:propor` | `gravar_aprendizado` e `propor_documento`, sempre como pendente |
 
 O agente herda o acesso da pessoa que autorizou, conferido a cada chamada:
 
@@ -1015,7 +1015,9 @@ def criar_portal(config: Config, base: Base) -> Starlette:
                 continue
             m = _mapa(c["cofre"])
             saida.append({"cofre": c["cofre"], "nome": m["nome"], "setores": [
-                {"setor": st["setor"], "nome": st["nome"], "atribuicoes": [
+                {"setor": st["setor"], "nome": st["nome"],
+                 "grava": bool(st["setor"] and leitor.pode_gravar(c["cofre"], st["setor"], None)),
+                 "atribuicoes": [
                     {"atribuicao": a["atribuicao"], "nome": a["nome"],
                      "grava": bool(st["setor"] and a["atribuicao"]
                                    and leitor.pode_gravar(c["cofre"], st["setor"], a["atribuicao"])),

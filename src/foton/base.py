@@ -1125,7 +1125,7 @@ class Base(BotsMixin):
 
     def aprendizados_desde(self, autor: str, desde_iso: str) -> int:
         return self._ler(
-            "SELECT COUNT(*) FROM documentos WHERE autor=? AND origem='aprendizado' AND criado_em >= ?",
+            "SELECT COUNT(*) FROM documentos WHERE autor=? AND origem IN ('aprendizado','rotina') AND criado_em >= ?",
             (autor, desde_iso),
         )[0][0]
 
