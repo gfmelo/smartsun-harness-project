@@ -193,7 +193,7 @@ def test_mcp_so_para_bots_cadastrados(ambiente):
     r = _mcp(cliente, "/mcp", "initialize", {}, token="tok-legado")
     assert r.status_code == 401
     r = _mcp(cliente, "/b/ftb_" + "x" * 43 + "/mcp", "initialize", {})
-    assert r.status_code == 401
+    assert r.status_code == 404 and "Gerar URL nova" in r.json()["erro"] and "www-authenticate" not in r.headers
     # o token do bot também vale como Bearer em /mcp
     _entrar(cliente)
     url = _criar_bot(cliente)["url"]
@@ -203,7 +203,7 @@ def test_mcp_so_para_bots_cadastrados(ambiente):
     bot_id = base.bots()[0]["id"]
     assert cliente.patch(f"/api/v1/bots/{bot_id}", json={"situacao": "pausado"}).status_code == 200
     assert cliente.get(_caminho(url)).status_code == 403
-    assert _mcp(cliente, _caminho(url) + "/mcp", "initialize", {}).status_code == 401
+    assert _mcp(cliente, _caminho(url) + "/mcp", "initialize", {}).status_code == 403
     cliente.patch(f"/api/v1/bots/{bot_id}", json={"situacao": "ativo"})
     # trocar a URL derruba a anterior; revogar derruba tudo
     nova = cliente.post(f"/api/v1/bots/{bot_id}/url", json={}).json()["url"]
@@ -554,3 +554,59 @@ def test_bot_admin_so_aprova_sozinho_instrucoes(ambiente):
                                                "definicao": DEF | {"credenciais": [{"nome": "Omie"}]}}).json()
     assert r["automatica"] is False
     assert cliente.get(url).json()["definicao"]["skills"] == DEF["skills"]
+
+
+# ------------------------------------------------------------- v0.8.1: recusas explicadas e escopos do app vinculado
+def test_url_do_bot_pausado_nao_aciona_oauth(ambiente):
+    cliente, base, _ = ambiente
+    _entrar(cliente)
+    bot = _criar_bot(cliente)
+    mcp = _caminho(bot["url"]) + "/mcp"
+    assert _mcp(cliente, mcp, "initialize", {}).status_code == 200
+    assert cliente.patch(f"/api/v1/bots/{bot['id']}", json={"situacao": "pausado"}).status_code == 200
+    r = _mcp(cliente, mcp, "initialize", {})
+    assert r.status_code == 403 and "pausado" in r.json()["erro"] and "www-authenticate" not in r.headers
+    assert any(a["acao"] == "mcp.recusado" and "pausado" in json.dumps(a["detalhes"]) for a in base.auditoria())
+
+
+def test_oauth_recusado_registra_o_motivo_e_vinculo_da_escopo_de_propor(ambiente):
+    from test_oauth import REDIRECT, _login_oauth
+
+    from foton.cli import diagnostico_oauth
+
+    cliente, base, _ = ambiente
+    base.salvar_oauth_cliente("foton-claude-code", "Claude Code", [REDIRECT])
+    tok = _login_oauth(cliente, base, "ana@exemplo.com")["access_token"]
+    assert _mcp(cliente, "/mcp", "initialize", {}, token=tok).status_code == 401  # sem bot vinculado
+    rec = [a for a in base.auditoria() if a["acao"] == "mcp.recusado"]
+    assert rec and "sem bot ATIVO vinculado" in rec[0]["detalhes"]["motivo"] and rec[0]["alvo"] == "foton-claude-code"
+    assert tok not in json.dumps(base.auditoria())  # o token nunca vai para a auditoria
+    # vinculado a um bot pausado: o motivo diz qual bot e qual situação
+    _entrar(cliente, "adm@exemplo.com", "senha-admin-123")
+    bot = _criar_bot(cliente, gravacao=None)
+    cliente.patch(f"/api/v1/bots/{bot['id']}", json={"oauth_client_id": "foton-claude-code", "situacao": "pausado"})
+    from foton.config import Config  # noqa: F401
+
+    assert _mcp(cliente, "/mcp", "initialize", {}, token=tok).status_code == 401
+    assert any("assistente-cp (pausado)" in json.dumps(a["detalhes"]) for a in base.auditoria() if a["acao"] == "mcp.recusado")
+    # ativo: entra e o app vinculado tem leitura e proposta, mesmo que o login tenha pedido só leitura
+    cliente.patch(f"/api/v1/bots/{bot['id']}", json={"situacao": "ativo"})
+    eu = _conteudo(_ferramenta(cliente, "/mcp", "identidade", {}, token=tok))
+    assert "conhecimento:propor" in eu["escopos"]
+
+
+def test_diagnostico_dos_apps_oauth(tmp_path):
+    from foton.cli import diagnostico_oauth
+    from test_oauth import REDIRECT
+
+    base = Base(tmp_path / "d.db", HashEmbedder())
+    base.salvar_usuario("adm@exemplo.com", "Adm", hash_senha("senha-admin-123"), papel="admin")
+    base.salvar_oauth_cliente("e0d7c32a-aaaa", "OpenBot", [REDIRECT])
+    linhas = diagnostico_oauth(tmp_path / "d.db")
+    assert any("SEM BOT VINCULADO" in l for l in linhas) and any(l.startswith("ATENÇÃO") for l in linhas)
+    bot_id, _ = base.criar_bot(chave="a", nome="Aurora", descricao="", dono="adm@exemplo.com", tipo="admin", cliente="openbot",
+                               consumo=[{"cofre": "administrativo"}], gravacao=None, definicao=validar_definicao({"instrucoes": "x"}))
+    base.atualizar_bot(bot_id, oauth_client_id="e0d7c32a-aaaa")
+    linhas = diagnostico_oauth(tmp_path / "d.db")
+    assert any("bot a (ativo)" in l for l in linhas) and not any(l.startswith("ATENÇÃO") for l in linhas)
+    assert diagnostico_oauth(tmp_path / "nao-existe.db") == []

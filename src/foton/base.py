@@ -1016,6 +1016,37 @@ class Base(BotsMixin):
         return {"conexao_id": r["conexao_id"], "client_id": r["client_id"], "email": r["email"],
                 "escopos": json.loads(r["escopos"]), "resource": r["resource"], "expira_em": r["expira_em"]}
 
+    def oauth_token_motivo(self, valor: str, tipo: str = "access") -> tuple[str, str | None]:
+        """Por que um token OAuth NÃO vale (para a auditoria e o diagnóstico; nunca devolve o token).
+        Devolve (motivo, client_id)."""
+        import time
+
+        r = next(iter(self._ler(
+            "SELECT t.expira_em, t.revogado, c.revogada_em, c.client_id, u.ativo AS u_ativo, k.ativo AS k_ativo "
+            "FROM oauth_tokens t LEFT JOIN oauth_conexoes c ON c.id=t.conexao_id "
+            "LEFT JOIN usuarios u ON u.email=c.email LEFT JOIN oauth_clientes k ON k.client_id=c.client_id "
+            "WHERE t.hash=? AND t.tipo=?", (hash_texto(valor or ""), tipo))), None)
+        if not r:
+            return "token desconhecido: não foi emitido por este Fóton ou já foi limpo", None
+        cid = r["client_id"]
+        if r["revogado"]:
+            return "token revogado (já trocado por refresh ou a pessoa saiu)", cid
+        if r["revogada_em"]:
+            return "conexão revogada", cid
+        if r["expira_em"] is not None and r["expira_em"] <= time.time():
+            return "token vencido", cid
+        if not r["u_ativo"]:
+            return "usuário desativado", cid
+        if not r["k_ativo"]:
+            return "aplicativo desativado ou aguardando aprovação", cid
+        return "token válido, mas recusado por outro motivo", cid
+
+    def vinculos_oauth_bots(self) -> list[dict]:
+        """Aplicativos OAuth e o bot a que cada um está vinculado, para o diagnóstico."""
+        return [dict(r) for r in self._ler(
+            "SELECT k.client_id, k.nome, k.ativo, b.chave AS bot, b.situacao AS bot_situacao "
+            "FROM oauth_clientes k LEFT JOIN bots b ON b.oauth_client_id=k.client_id ORDER BY k.criado_em")]
+
     def oauth_revogar_token(self, valor: str) -> None:
         with self._lock_escrita, self._escrita as db:
             db.execute("UPDATE oauth_tokens SET revogado=1 WHERE hash=?", (hash_texto(valor),))

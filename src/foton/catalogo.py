@@ -155,6 +155,13 @@ SE_ALGO_DER_ERRADO = [
     {"problema": "O MCP responde 401 (sem permissão).",
      "o_que_fazer": "Confira se o endereço termina em /mcp e se é o da URL do bot (caminho 1). Se usa login (caminho 2), "
                     "um administrador precisa vincular o aplicativo ao bot em Fóton > Bots > Editar cadastro."},
+    {"problema": "O login no Fóton deu certo, mas o MCP recusa o acesso logo depois (401).",
+     "o_que_fazer": "O aplicativo do cliente precisa estar vinculado a um bot ATIVO: um administrador abre Fóton > Bots > o bot > "
+                    "Editar cadastro e escolhe o aplicativo OAuth. O motivo exato aparece na auditoria (ação \"MCP recusou um "
+                    "acesso\"). Se o cliente se registrou de novo, o aplicativo novo precisa ser aprovado e vinculado."},
+    {"problema": "Ao usar a URL do bot, o cliente tenta fazer login ou mostra erro de OAuth.",
+     "o_que_fazer": "A URL do bot não usa login. Abra a URL sem o /mcp no navegador: 200 é URL boa; 404 é URL trocada ou "
+                    "revogada (peça uma nova em Bots > Gerar URL nova); 403 é bot pausado ou aguardando aprovação."},
     {"problema": "O login do Fóton foi recusado.",
      "o_que_fazer": "A senha é a do FÓTON, não a do OpenBot ou do GrokBot. Peça para a pessoa tentar de novo e conferir o "
                     "e-mail. Depois de 5 erros o login trava por 15 minutos; peça para esperar ou chamar um administrador. "

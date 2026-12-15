@@ -210,6 +210,7 @@ class FotonOAuth:
         if token.startswith(PREFIXO_TOKEN):
             b = await run_in_threadpool(self.base.bot_por_token, token)
             if not b or b["situacao"] != "ativo":
+                await self._recusado("URL do bot inválida, revogada ou bot não ativo", "url-do-bot")
                 return None
             return AccessToken(token=token, client_id=f"bot:{b['chave']}", scopes=list(ESCOPOS),
                                subject=b["dono"], claims={"bot_id": b["id"]})
@@ -217,16 +218,26 @@ class FotonOAuth:
         if d:
             cadastro = await run_in_threadpool(self.base.bot_por_oauth_cliente, d["client_id"])
             if cadastro is None and self.config.mcp_acesso == "bots":
+                ligados = [v for v in await run_in_threadpool(self.base.vinculos_oauth_bots)
+                           if v["client_id"] == d["client_id"] and v["bot"]]
+                await self._recusado(
+                    "aplicativo OAuth sem bot ATIVO vinculado (vincule em Bots > Editar cadastro)"
+                    + (": vinculado a " + ", ".join(f"{v['bot']} ({v['bot_situacao']})" for v in ligados) if ligados else ""),
+                    d["client_id"])
                 return None
             return AccessToken(
                 token=token,
                 client_id=d["client_id"],
-                scopes=d["escopos"],
+                # Conexão de um aplicativo vinculado a bot ativo tem leitura e proposta, como a URL do bot;
+                # o que ele grava continua limitado pelo "Onde grava" do cadastro e entra pendente.
+                scopes=list(ESCOPOS) if cadastro else d["escopos"],
                 expires_at=d["expira_em"],
                 resource=d["resource"],
                 subject=d["email"],
                 claims={"conexao_id": d["conexao_id"], "bot_id": cadastro["id"] if cadastro else None},
             )
+        motivo, cid = await run_in_threadpool(self.base.oauth_token_motivo, token, "access")
+        await self._recusado(motivo, cid or "desconhecido")
         if self.config.mcp_acesso == "bots":
             return None
         # modo legado: token fixo do FOTON_TOKENS (sem usuário; acesso definido no .env)
@@ -235,6 +246,20 @@ class FotonOAuth:
             return AccessToken(token=token, client_id=f"legado:{bot.nome}", scopes=list(ESCOPOS),
                                claims={"legado": bot.nome})
         return None
+
+    async def _recusado(self, motivo: str, alvo: str) -> None:
+        """Registra na auditoria por que o MCP recusou um acesso (no máx. 1 vez por minuto por motivo e alvo)."""
+        import time
+
+        agora = time.time()
+        recentes = self.__dict__.setdefault("_recusas", {})
+        chave = (motivo, alvo)
+        if agora - recentes.get(chave, 0) < 60:
+            return
+        recentes[chave] = agora
+        if len(recentes) > 500:
+            recentes.clear()
+        await run_in_threadpool(self.base.auditar, "sistema", "mcp.recusado", alvo, {"motivo": motivo})
 
     async def revoke_token(self, token) -> None:
         if isinstance(token, RefreshToken):

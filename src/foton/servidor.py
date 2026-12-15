@@ -24,6 +24,7 @@ from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from starlette.requests import Request
+from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 
 from . import __version__
@@ -89,6 +90,30 @@ def _token_da_requisicao(ctx: Context | None) -> AccessToken | None:
     if isinstance(usuario, AuthenticatedUser):
         return usuario.access_token
     return get_access_token()
+
+
+def _erro_da_url_do_bot(base: Base, caminho: str):
+    """Resposta clara para a URL do bot que não vale. Sem 401: ele faria o cliente tentar um login OAuth que
+    não resolve, e o erro real ficaria escondido. None se a URL vale."""
+    import re
+
+    m = re.match(r"^/b/(ftb_[A-Za-z0-9_-]{20,90})/mcp/?$", caminho)
+    if not m:
+        return None
+    cadastro = base.bot_por_token(m.group(1))
+    if not cadastro:
+        status, msg = 404, ("URL do bot inválida ou revogada. Peça uma URL nova no portal do Fóton "
+                            "(Bots > o bot > Gerar URL nova) e troque no cliente.")
+    elif cadastro["situacao"] != "ativo":
+        status, msg = 403, f"O bot está {cadastro['situacao']}. Peça a um administrador para ativá-lo em Fóton > Bots."
+    else:
+        dono = base.usuario(cadastro["dono"])
+        if dono and dono["ativo"]:
+            return None
+        status, msg = 403, "A conta da pessoa dona do bot está desativada. Fale com um administrador do Fóton."
+    base.auditar("sistema", "mcp.recusado", "url-do-bot", {"motivo": msg, "status": status})
+    return JSONResponse({"erro": msg, "o_que_fazer": "Não use login OAuth com esta URL: ela não é de login."},
+                        status_code=status, headers={"Cache-Control": "no-store"})
 
 
 def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPServer:
@@ -633,6 +658,10 @@ def criar_app_http(config: Config, base: Base):
         if caminho.startswith("/b/"):
             novo = reescrever_mcp_do_bot(scope)
             if novo is not None:
+                erro = await run_in_threadpool(_erro_da_url_do_bot, base, scope.get("path", ""))
+                if erro is not None:
+                    await erro(scope, receive, send)
+                    return
                 await bots(novo, receive, send)
             else:
                 await api_bots(scope, receive, send)

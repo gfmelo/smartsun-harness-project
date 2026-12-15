@@ -3,7 +3,7 @@ id: historico-de-versoes
 titulo: Histórico de versões
 tipo: referencia
 status: publicado
-versao_foton: "0.8"
+versao_foton: "0.8.1"
 atualizado_em: "2026-12-13"
 fontes: [pyproject.toml, src/foton/__init__.py]
 relacionados: [indice, lacunas-e-pendencias]
@@ -14,6 +14,19 @@ tags: [versoes, changelog]
 
 Versões lógicas do projeto. Desde a v0.4 o número do pacote (`pyproject.toml` e `__init__.py`)
 acompanha a versão lógica.
+
+## v0.8.1 (15/dez/2026): recusas do MCP explicadas
+
+- Achado do teste do OpenBot na HostGator: login OAuth concluído e `POST /mcp` com 401; e erro de "Protected resource
+  /mcp does not match expected /b/<token>/mcp" ao usar a URL do bot.
+- URL do bot inválida, revogada ou de bot parado responde 404 ou 403 com mensagem clara e sem `WWW-Authenticate`:
+  o 401 fazia o cliente tentar um login OAuth que não resolve e escondia o motivo.
+- Todo acesso recusado no MCP registra na auditoria o motivo (`mcp.recusado`: aplicativo sem bot ativo vinculado,
+  token revogado, vencido, usuário ou aplicativo desativado), no máximo 1 vez por minuto por motivo e alvo; nunca grava o token.
+- Conexão OAuth de aplicativo vinculado a bot ativo recebe leitura e proposta (como a URL do bot); o "Onde grava" do
+  cadastro continua limitando o que grava, sempre pendente.
+- `foton diagnostico` lista os aplicativos OAuth e o bot de cada um, com ATENÇÃO quando falta um bot ativo.
+- Não aplicada na VPS até o Glaucio confirmar.
 
 ## v0.8.0 (15/dez/2026): gravação clara e documentos propostos por bots
 

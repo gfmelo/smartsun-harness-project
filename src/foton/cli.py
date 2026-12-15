@@ -61,6 +61,32 @@ def diagnostico(config: Config) -> list[str]:
     return linhas
 
 
+def diagnostico_oauth(banco) -> list[str]:
+    """Aplicativos OAuth e o bot de cada um: o motivo mais comum de o MCP recusar um login que deu certo.
+    Lê o banco direto, só leitura, sem carregar o modelo de embeddings."""
+    import sqlite3
+
+    if not banco.exists():
+        return []
+    try:
+        db = sqlite3.connect(f"file:{banco}?mode=ro", uri=True)
+        db.row_factory = sqlite3.Row
+        vinculos = [dict(r) for r in db.execute(
+            "SELECT k.client_id, k.nome, k.ativo, b.chave AS bot, b.situacao AS bot_situacao "
+            "FROM oauth_clientes k LEFT JOIN bots b ON b.oauth_client_id=k.client_id ORDER BY k.criado_em")]
+        db.close()
+    except sqlite3.Error as e:
+        return [f"aplicativos OAuth: não consegui ler o banco ({e.__class__.__name__})"]
+    linhas = []
+    for v in vinculos:
+        estado = "ativo" if v["ativo"] else "DESATIVADO ou aguardando aprovação"
+        liga = f"bot {v['bot']} ({v['bot_situacao']})" if v["bot"] else "SEM BOT VINCULADO"
+        linhas.append(f"app OAuth {v['nome']} [{v['client_id'][:8]}…] {estado} -> {liga}")
+        if (not v["bot"] or v["bot_situacao"] != "ativo") and v["ativo"]:
+            linhas.append(f"ATENÇÃO: o app {v['nome']} faz login, mas o MCP o recusa até ter um bot ATIVO vinculado")
+    return linhas
+
+
 class EsconderTokenDoBot(logging.Filter):
     """O token da URL do bot vai no caminho (/b/ftb_...): não deixa ele chegar ao log de acesso."""
 
@@ -177,7 +203,7 @@ def main(argv: list[str] | None = None) -> int:
         print(secrets.token_urlsafe(32))
         return 0
     if a.cmd == "diagnostico":
-        print("\n".join(diagnostico(config)))
+        print("\n".join(diagnostico(config) + diagnostico_oauth(config.banco)))
         return 0
 
     base = _base(config)

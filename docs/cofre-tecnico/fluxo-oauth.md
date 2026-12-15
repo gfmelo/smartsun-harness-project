@@ -16,6 +16,15 @@ Os bots entram com o **login de uma pessoa** do portal, como no Brainiac da Soft
 (ver [ADR 0004](decisoes/0004-oauth-pkce-login-da-pessoa.md)). O bot herda o acesso
 da pessoa em cada chamada. Guia de uso: [docs/OAUTH.md](../OAUTH.md).
 
+## Recusa no /mcp com login concluído (v0.8.1)
+
+Com `FOTON_MCP_ACESSO=bots`, o `/mcp` só aceita um token OAuth de um aplicativo vinculado a um bot **ativo**
+(`bots.oauth_client_id`, situação `ativo`). Sem isso o login termina bem e o primeiro `POST /mcp` dá 401. O motivo
+fica na auditoria (`mcp.recusado`) e `foton diagnostico` lista cada aplicativo e o bot vinculado. A conexão de um
+aplicativo vinculado recebe os escopos `conhecimento:ler` e `conhecimento:propor`. O `resource` do token não é
+validado (`validate_token_resource=False`). Se o cliente se registra de novo (outro `client_id`), o aplicativo novo
+precisa ser aprovado e vinculado.
+
 ## Sequência
 
 ```
