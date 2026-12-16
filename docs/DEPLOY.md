@@ -121,7 +121,7 @@ FOTON_OAUTH_REGISTRO=aprovacao
 FOTON_TOKENS=
 ```
 
-**Bots não usam token fixo.** Cada bot entra por OAuth com o login de uma pessoa (passo 6).
+**Agentes não usam token fixo.** Cada agente entra por OAuth com o login de uma pessoa (passo 6).
 `FOTON_TOKENS` fica vazio; só se enche temporariamente no teste de carga (passo 9).
 
 ### Modelo de embeddings sem depender do Hugging Face
@@ -157,7 +157,7 @@ curl -sI https://<DOMINIO>/saude          # HTTP/2 200, certificado emitido pelo
 `foton diagnostico` mostra a configuração sem segredos. Compare com a saída da WSL: só
 podem mudar as linhas `url_publica` e `hosts_permitidos`, e não pode haver linha `ATENÇÃO`.
 
-## 6. Sua conta no portal e os bots
+## 6. Sua conta no portal e os agentes
 
 ```bash
 docker compose exec foton foton usuario criar <SEU_EMAIL> --nome "Glaucio" --admin
@@ -168,7 +168,7 @@ docker compose exec foton foton usuario listar
 Entre em `https://<DOMINIO>`. Para outras pessoas use `--acesso administrativo/financeiro`
 (ou o portal: Conta ▾ > Usuários e acessos).
 
-**Bots por OAuth** ([OAUTH.md](OAUTH.md)):
+**Agentes por OAuth** ([OAUTH.md](OAUTH.md)):
 
 - **OpenBot** (se registra sozinho): no OpenBot, adicione o MCP `https://<DOMINIO>/mcp` e
   clique em conectar. A primeira tentativa abre a página "Aplicativo aguardando aprovação". No portal,
@@ -181,7 +181,7 @@ Entre em `https://<DOMINIO>`. Para outras pessoas use `--acesso administrativo/f
     --redirect https://claude.ai/api/mcp/auth_callback --redirect https://claude.com/api/mcp/auth_callback
   ```
 
-Recomendado: cada bot conecta com uma conta **não-admin** que só tem as atribuições dele
+Recomendado: cada agente conecta com uma conta **não-admin** que só tem as atribuições dele
 (o admin grava em qualquer lugar).
 
 ## 7. Documentos
@@ -222,7 +222,7 @@ O teste usa o modo legado (token fixo) e por isso é **temporário**. Gere 15 to
 rode `docker compose up -d` e:
 
 ```bash
-docker compose exec foton python scripts/teste_carga.py --token "<T0>,<T1>,...,<T14>" --bots 15 --chamadas 20
+docker compose exec foton python scripts/teste_carga.py --token "<T0>,<T1>,...,<T14>" --agentes 15 --chamadas 20
 ```
 
 Anote `p50`, `p95` e `erros` (referência na WSL: 0 erros, p95 ~345 ms). Depois **apague
@@ -267,9 +267,9 @@ FOTON_COOKIE_SEGURO=true
 
 **Quando o domínio chegar:** registro A para o IP; no `.env` troque `FOTON_DOMINIO`,
 `FOTON_URL_PUBLICA` e `FOTON_HOSTS_PERMITIDOS` para o domínio e apague `FOTON_TLS`;
-`docker compose up -d`. O emissor OAuth muda junto com a URL: cada bot e aplicativo precisa ser
-configurado com o endereço novo e conectar de novo (as URLs `/b/...` mantêm o token, só muda o
-começo). Usuários, bots e documentos ficam.
+`docker compose up -d`. O emissor OAuth muda junto com a URL: cada agente e aplicativo precisa ser
+configurado com o endereço novo e conectar de novo (as URLs `/a/...` mantêm o token, só muda o
+começo). Usuários, agentes e documentos ficam.
 
 ## Problemas comuns
 
@@ -277,22 +277,22 @@ começo). Usuários, bots e documentos ficam.
 |---|---|
 | Caddy não emite certificado | DNS ainda não aponta para `<IP>` ou portas 80/443 fechadas |
 | `421`/`400` Invalid Host | `FOTON_HOSTS_PERMITIDOS` sem o domínio |
-| `401` nos bots | acesso venceu ou foi revogado: conectar de novo no aplicativo |
+| `401` nos agentes | acesso venceu ou foi revogado: conectar de novo no aplicativo |
 | página "Aplicativo aguardando aprovação" ao conectar | aprovar o aplicativo no portal e conectar de novo |
 | contêiner reiniciando com erro do modelo | cache ausente e download bloqueado (429): ver "Modelo de embeddings" no passo 4 |
-| `429` nos bots | mais de 120 chamadas/min do mesmo bot |
+| `429` nos agentes | mais de 120 chamadas/min do mesmo agente |
 | `permission denied` em `dados/` | faltou `sudo chown -R 1000:1000 dados` |
 
-## Atualizar para a v0.5 (catálogo de bots)
+## Atualizar para a v0.5 (catálogo de agentes)
 
-A v0.5 cria as tabelas `bots`, `bot_versoes` e `bot_propostas` na subida (faça o backup antes) e
-liga `FOTON_MCP_ACESSO=bots`: **conexões OAuth sem bot vinculado e tokens de `FOTON_TOKENS` param de
+A v0.5 cria as tabelas `agentes`, `agente_versoes` e `agente_propostas` na subida (faça o backup antes) e
+liga `FOTON_MCP_ACESSO=agentes`: **conexões OAuth sem agente vinculado e tokens de `FOTON_TOKENS` param de
 acessar o MCP**. Antes de atualizar a VPS, decida um dos caminhos:
 
-1. Cadastrar os bots no portal (aba Bots) e entregar a URL de cada um ao cliente; ou
-2. Vincular o aplicativo OAuth que já está aprovado (ex.: o do OpenBot) a um bot cadastrado; ou
+1. Cadastrar os agentes no portal (aba Agentes) e entregar a URL de cada um ao cliente; ou
+2. Vincular o aplicativo OAuth que já está aprovado (ex.: o do OpenBot) a um agente cadastrado; ou
 3. Manter o comportamento antigo por um tempo com `FOTON_MCP_ACESSO=aberto` no `.env`.
 
-O token da URL do bot vai no caminho: o Fóton esconde esse trecho do log de acesso. Não ligue log
-de acesso no Caddy sem filtrar `/b/`.
+O token da URL do agente vai no caminho: o Fóton esconde esse trecho do log de acesso. Não ligue log
+de acesso no Caddy sem filtrar `/a/`.
 

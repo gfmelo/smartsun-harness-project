@@ -23,7 +23,7 @@ PADROES: list[tuple[str, re.Pattern]] = [
     ("chave de API (sk-, xai-, ghp_ ...)", re.compile(
         r"(?i)\b(?:sk|xai|pk|rk)[-_][A-Za-z0-9_-]{16,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bglpat-[A-Za-z0-9_-]{16,}"
         r"|\bAKIA[0-9A-Z]{16}\b|\bAIza[0-9A-Za-z_-]{30,}|\bxox[baprs]-[A-Za-z0-9-]{10,}")),
-    ("token do Fóton (ftb_)", re.compile(r"\bftb_[A-Za-z0-9_-]{20,}")),
+    ("token do Fóton (ftag_)", re.compile(r"\bft(ag|b)_[A-Za-z0-9_-]{20,}")),
     ("token Bearer", re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{20,}")),
     ("JWT", re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")),
     ("endereço com usuário e senha", re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]{3,}@")),

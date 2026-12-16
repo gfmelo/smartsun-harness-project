@@ -6,7 +6,7 @@ status: aceita
 versao_foton: "0.6"
 atualizado_em: "2026-12-14"
 fontes: [src/foton/segredos.py, src/foton/catalogo.py, src/foton/base.py]
-relacionados: [decisoes, catalogo-de-bots, seguranca]
+relacionados: [decisoes, catalogo-de-agentes, seguranca]
 tags: [adr, bots, seguranca, credenciais]
 ---
 

@@ -5,14 +5,14 @@ tipo: arquitetura
 status: publicado
 versao_foton: "0.5"
 atualizado_em: "2026-12-14"
-fontes: [src/foton/servidor.py, src/foton/portal.py, src/foton/oauth.py, src/foton/auth.py, src/foton/base.py, src/foton/cli.py, docker-compose.yml, Dockerfile, src/foton/api_bots.py, src/foton/catalogo.py, src/foton/base_bots.py]
+fontes: [src/foton/servidor.py, src/foton/portal.py, src/foton/oauth.py, src/foton/auth.py, src/foton/base.py, src/foton/cli.py, docker-compose.yml, Dockerfile, src/foton/api_agentes.py, src/foton/catalogo.py, src/foton/base_agentes.py]
 relacionados: [modelo-de-dados, ferramentas-mcp, fluxo-oauth, portal-web, operacao-e-deploy]
 tags: [arquitetura, mcp, rag, portal]
 ---
 
 # Arquitetura do Fóton
 
-O Fóton é **um único processo Python** que serve três públicos: os bots (MCP),
+O Fóton é **um único processo Python** que serve três públicos: os agentes (MCP),
 as pessoas (portal web) e o administrador (linha de comando). Tudo fica num
 único arquivo SQLite. A escolha favorece operação simples numa VPS pequena
 (4 vCPU, 8 GB) em vez de escala horizontal.
@@ -21,7 +21,7 @@ as pessoas (portal web) e o administrador (linha de comando). Tudo fica num
 
 ```
                  ┌───────────────────────── processo foton (uvicorn) ─────────────────────────┐
-Bots (MCP) ────▶ │ LimitePorBot ─▶ app MCP (SDK mcp 2.x, MCPServer)                           │
+Agentes (MCP) ────▶ │ LimitePorAgente ─▶ app MCP (SDK mcp 2.x, MCPServer)                           │
   /mcp, OAuth    │                 ├─ ferramentas (servidor.py)                                │
                  │                 └─ servidor OAuth (oauth.py: FotonOAuth)                   │
 Pessoas ───────▶ │ portal (Starlette, portal.py) + arquivos estáticos (portal_web/)          │
@@ -35,13 +35,13 @@ Admin (CLI) ───▶ foton ingerir | usuario | cliente | conexao | aprovar |
 | Módulo | Papel |
 |---|---|
 | `cli.py` | Ponto de entrada `foton`. Sobe o servidor (`servir`, HTTP ou `--stdio`) e faz toda a administração |
-| `config.py` | `Config.do_ambiente()` lê as variáveis `FOTON_*`; `Bot` representa quem chama (acesso e escopo) |
-| `servidor.py` | Cria o `MCPServer`, as 9 ferramentas, a rota `/saude` e o app HTTP que junta MCP, portal e URL dos bots |
-| `api_bots.py` | URL do bot (`/b/<token>`): manifesto, pacote, estado, propostas e o MCP do bot |
-| `catalogo.py` | Definição neutra, regra de ouro, manifesto, adaptadores por cliente e propostas ([Catálogo de bots](catalogo-de-bots.md)) |
-| `base_bots.py` | Tabelas e métodos de bots, versões e propostas (mixin da `Base`) |
+| `config.py` | `Config.do_ambiente()` lê as variáveis `FOTON_*`; `Agente` representa quem chama (acesso e escopo) |
+| `servidor.py` | Cria o `MCPServer`, as 9 ferramentas, a rota `/saude` e o app HTTP que junta MCP, portal e URL dos agentes |
+| `api_agentes.py` | URL do agente (`/a/<token>`): manifesto, pacote, estado, propostas e o MCP do agente |
+| `catalogo.py` | Definição neutra, regra de ouro, manifesto, adaptadores por cliente e propostas ([Catálogo de agentes](catalogo-de-agentes.md)) |
+| `base_agentes.py` | Tabelas e métodos de agentes, versões e propostas (mixin da `Base`) |
 | `oauth.py` | `FotonOAuth`: implementa o provedor OAuth do SDK do MCP sobre a `Base` |
-| `auth.py` | Token legado (`FOTON_TOKENS`) e limite de requisições por token (`LimitePorBot`) |
+| `auth.py` | Token legado (`FOTON_TOKENS`) e limite de requisições por token (`LimitePorAgente`) |
 | `portal.py` | App Starlette do portal: login por cookie, API `/api/v1`, administração, consentimento OAuth, `gerar_skill` |
 | `portal_web/` | HTML, CSS e JS do portal (sem framework, sem scripts de terceiros) |
 | `base.py` | Toda a persistência: documentos, trechos, vetores, usuários, sessões, OAuth, auditoria |
@@ -55,9 +55,9 @@ Admin (CLI) ───▶ foton ingerir | usuario | cliente | conexao | aprovar |
 | Caminho | Vai para | Credencial |
 |---|---|---|
 | `/`, `/portal/*`, `/api/v1/*` | portal | cookie `foton_sessao` |
-| `/mcp` | MCP (passando pelo `LimitePorBot`) | Bearer: token da URL do bot (`ftb_...`) ou OAuth de aplicativo vinculado a bot; token legado e OAuth sem bot só com `FOTON_MCP_ACESSO=aberto` |
-| `/b/<token>`, `/b/<token>/pacote`, `/estado`, `/propostas` | `api_bots.py` | token na URL (256 bits, só o sha256 no banco) |
-| `/b/<token>/mcp` | MCP, com o token reescrito como Bearer em `/mcp` | token na URL |
+| `/mcp` | MCP (passando pelo `LimitePorAgente`) | Bearer: token da URL do agente (`ftag_...`) ou OAuth de aplicativo vinculado a agente; token legado e OAuth sem agente só com `FOTON_MCP_ACESSO=aberto` |
+| `/a/<token>`, `/a/<token>/pacote`, `/estado`, `/propostas` | `api_agentes.py` | token na URL (256 bits, só o sha256 no banco) |
+| `/a/<token>/mcp` | MCP, com o token reescrito como Bearer em `/mcp` | token na URL |
 | `/authorize`, `/token`, `/revoke`, `/register`, `/.well-known/*` | SDK do MCP (OAuth) | PKCE |
 | `/saude` | MCP (rota livre) | nenhuma |
 
@@ -85,4 +85,4 @@ Caddy (perfil `https` do compose) termina o HTTPS. Detalhes em
 
 ## Lacunas
 
-- Um processo só: sem alta disponibilidade. Aceito para 15+ bots (medido).
+- Um processo só: sem alta disponibilidade. Aceito para 15+ agentes (medido).

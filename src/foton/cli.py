@@ -49,9 +49,9 @@ def diagnostico(config: Config) -> list[str]:
     if config.oauth_registro == "aberto":
         alerta("FOTON_OAUTH_REGISTRO=aberto: qualquer aplicativo se registra e já pode pedir login")
     if config.mcp_acesso == "aberto":
-        alerta("FOTON_MCP_ACESSO=aberto: conexões OAuth sem bot cadastrado e tokens legados usam o MCP")
+        alerta("FOTON_MCP_ACESSO=aberto: conexões OAuth sem agente cadastrado e tokens legados usam o MCP")
     elif config.tokens:
-        linhas.append("FOTON_TOKENS preenchido, mas ignorado: FOTON_MCP_ACESSO=bots aceita só bots cadastrados")
+        linhas.append("FOTON_TOKENS preenchido, mas ignorado: FOTON_MCP_ACESSO=agentes aceita só agentes cadastrados")
     if config.tokens and config.mcp_acesso == "aberto":
         alerta("FOTON_TOKENS preenchido: tokens fixos (modo legado) dão acesso sem login de pessoa")
     if config.estrutura and not config.estrutura.exists():
@@ -62,7 +62,7 @@ def diagnostico(config: Config) -> list[str]:
 
 
 def diagnostico_oauth(banco) -> list[str]:
-    """Aplicativos OAuth e o bot de cada um: o motivo mais comum de o MCP recusar um login que deu certo.
+    """Aplicativos OAuth e o agente de cada um: o motivo mais comum de o MCP recusar um login que deu certo.
     Lê o banco direto, só leitura, sem carregar o modelo de embeddings."""
     import sqlite3
 
@@ -72,26 +72,26 @@ def diagnostico_oauth(banco) -> list[str]:
         db = sqlite3.connect(f"file:{banco}?mode=ro", uri=True)
         db.row_factory = sqlite3.Row
         vinculos = [dict(r) for r in db.execute(
-            "SELECT k.client_id, k.nome, k.ativo, b.chave AS bot, b.situacao AS bot_situacao "
-            "FROM oauth_clientes k LEFT JOIN bots b ON b.oauth_client_id=k.client_id ORDER BY k.criado_em")]
+            "SELECT k.client_id, k.nome, k.ativo, b.chave AS agente, b.situacao AS agente_situacao "
+            "FROM oauth_clientes k LEFT JOIN agentes b ON b.oauth_client_id=k.client_id ORDER BY k.criado_em")]
         db.close()
     except sqlite3.Error as e:
         return [f"aplicativos OAuth: não consegui ler o banco ({e.__class__.__name__})"]
     linhas = []
     for v in vinculos:
         estado = "ativo" if v["ativo"] else "DESATIVADO ou aguardando aprovação"
-        liga = f"bot {v['bot']} ({v['bot_situacao']})" if v["bot"] else "SEM BOT VINCULADO"
+        liga = f"agente {v['agente']} ({v['agente_situacao']})" if v["agente"] else "SEM AGENTE VINCULADO"
         linhas.append(f"app OAuth {v['nome']} [{v['client_id'][:8]}…] {estado} -> {liga}")
-        if (not v["bot"] or v["bot_situacao"] != "ativo") and v["ativo"]:
-            linhas.append(f"ATENÇÃO: o app {v['nome']} faz login, mas o MCP o recusa até ter um bot ATIVO vinculado")
+        if (not v["agente"] or v["agente_situacao"] != "ativo") and v["ativo"]:
+            linhas.append(f"ATENÇÃO: o app {v['nome']} faz login, mas o MCP o recusa até ter um agente ATIVO vinculado")
     return linhas
 
 
-class EsconderTokenDoBot(logging.Filter):
-    """O token da URL do bot vai no caminho (/b/ftb_...): não deixa ele chegar ao log de acesso."""
+class EsconderTokenDoAgente(logging.Filter):
+    """O token da URL do agente vai no caminho (/a/ftag_...): não deixa ele chegar ao log de acesso."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        from .api_bots import esconder_token
+        from .api_agentes import esconder_token
 
         if record.args:
             record.args = tuple(esconder_token(a) if isinstance(a, str) else a for a in record.args)
@@ -148,10 +148,10 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("ver", help="mostra um documento")
     s.add_argument("id", type=int)
     for nome in ("aprovar", "rejeitar"):
-        s = sub.add_parser(nome, help=f"{nome} um aprendizado gravado por bot")
+        s = sub.add_parser(nome, help=f"{nome} um aprendizado gravado por agente")
         s.add_argument("id", type=int)
 
-    sub.add_parser("gerar-token", help="gera um token aleatório para um bot")
+    sub.add_parser("gerar-token", help="gera um token aleatório para um agente")
     sub.add_parser("diagnostico", help="mostra a configuração efetiva (sem segredos) e alertas")
     s = sub.add_parser("limpar", help="apaga tokens vencidos, pedidos velhos e auditoria antiga")
     s.add_argument("--auditoria-dias", type=int, help="padrão: FOTON_AUDITORIA_DIAS (365); 0 = guarda tudo")
@@ -169,14 +169,14 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--nome")
     s.add_argument("--papel", choices=["admin", "membro"])
     s.add_argument("--acesso", help='escopos separados por vírgula; "todos" libera tudo')
-    s.add_argument("--permissoes", help='áreas separadas por vírgula (ex.: mapa,bots_ver,bots_criar); '
+    s.add_argument("--permissoes", help='áreas separadas por vírgula (ex.: mapa,agentes_ver,agentes_criar); '
                                         '"padrao" volta ao padrão de membro. Ver: foton usuario permissoes')
     us.add_parser("listar")
     us.add_parser("permissoes", help="lista as permissões por área e o padrão de membro")
     s = us.add_parser("desativar", help="bloqueia a conta, encerra as sessões e invalida as conexões OAuth")
     s.add_argument("email")
 
-    c = sub.add_parser("cliente", help="clientes OAuth (aplicativos/bots que podem pedir login)")
+    c = sub.add_parser("cliente", help="clientes OAuth (aplicativos/agentes que podem pedir login)")
     cs = c.add_subparsers(dest="acao", required=True)
     s = cs.add_parser("criar", help="cadastra ou atualiza um cliente público (PKCE, sem segredo)")
     s.add_argument("client_id")
@@ -221,7 +221,7 @@ def main(argv: list[str] | None = None) -> int:
             from .servidor import criar_app_http
 
             iniciar_limpeza(config, base)
-            logging.getLogger("uvicorn.access").addFilter(EsconderTokenDoBot())
+            logging.getLogger("uvicorn.access").addFilter(EsconderTokenDoAgente())
             uvicorn.run(criar_app_http(config, base), host=config.host, port=config.porta, proxy_headers=True)
         return 0
 

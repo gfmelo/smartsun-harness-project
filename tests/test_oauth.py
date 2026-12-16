@@ -176,7 +176,7 @@ def test_cliente_desconhecido_e_legado(ambiente):
     assert r.status_code == 400
     # token legado do .env continua aceito
     ident = _ferramenta(cliente, "tok-legado", "identidade", {})
-    assert ident["structuredContent"]["bot"] == "legado"
+    assert ident["structuredContent"]["agente"] == "legado"
 
 
 def test_ultimo_admin(ambiente):

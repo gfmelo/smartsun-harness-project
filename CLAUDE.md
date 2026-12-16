@@ -11,7 +11,7 @@ Comece pelo cofre técnico: [docs/cofre-tecnico/README.md](docs/cofre-tecnico/RE
 - Peça confirmação ao Glaucio antes de push, tag ou PR.
 - Toda mudança de comportamento vem com teste (`pytest -q`, sem rede, embedder `hash`).
 - Toda mudança atualiza o cofre técnico no mesmo commit (skill `atualizar-cofre-tecnico`).
-- Bots nunca ganham poder de ingerir, aprovar, rejeitar ou apagar. Nada de dinheiro sem aprovação humana.
+- Agentes nunca ganham poder de ingerir, aprovar, rejeitar ou apagar. Nada de dinheiro sem aprovação humana.
 
 ## Skills (.claude/skills)
 

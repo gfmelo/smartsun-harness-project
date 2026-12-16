@@ -1,6 +1,6 @@
 """Portal web do Fóton: a interface para pessoas (mapa, skills, agentes, docs).
 
-Separado do acesso dos bots:
+Separado do acesso dos agentes:
   - agentes usam /mcp com acesso OAuth (PKCE) que a pessoa autoriza em /portal/autorizar;
   - pessoas entram no portal com e-mail e senha e recebem um cookie de sessão.
 
@@ -40,8 +40,8 @@ from starlette.staticfiles import StaticFiles
 from .base import STATUS_APROVADO, STATUS_PENDENTE, STATUS_REJEITADO, Base, normalizar
 from . import catalogo
 from . import permissoes as perm
-from .base_bots import CLIENTES_BOT, SITUACOES_BOT, TIPOS_BOT
-from .config import Bot, Config
+from .base_agentes import CLIENTES_AGENTE, SITUACOES_AGENTE, TIPOS_AGENTE
+from .config import Agente, Config
 
 WEB = Path(__file__).parent / "portal_web"
 COOKIE = "foton_sessao"
@@ -199,7 +199,7 @@ O cofre desta skill é fixo: `{cofre}`. Hierarquia: cofre > setor > atribuição
 - Autenticação: OAuth 2.1, Authorization Code com PKCE (S256), cliente público sem segredo.
 - Metadados (o cliente descobre sozinho): `{base_url}/.well-known/oauth-protected-resource/mcp` e `{base_url}/.well-known/oauth-authorization-server`.
 - Sem token, `/mcp` responde 401 com o endereço desses metadados. É assim que o cliente sabe que precisa autenticar.
-- Desde a v0.5, só **bots cadastrados no portal do Fóton** (aba Agentes) usam o MCP: pela URL do bot (`.../b/<token>/mcp`) ou por OAuth de um aplicativo que o admin vinculou a um bot. Uma conexão OAuth sem bot vinculado recebe 401.
+- Desde a v0.5, só **agentes cadastrados no portal do Fóton** (aba Agentes) usam o MCP: pela URL do agente (`.../a/<token>/mcp`) ou por OAuth de um aplicativo que o admin vinculou a um agente. Uma conexão OAuth sem agente vinculado recebe 401.
 
 ### Fluxo de autenticação
 
@@ -467,7 +467,7 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         })
 
     async def revisao_listar(req: Request, usuario: dict):
-        """Rotinas e aprendizados que bots propuseram e ainda esperam uma pessoa (só administradores)."""
+        """Rotinas e aprendizados que agentes propuseram e ainda esperam uma pessoa (só administradores)."""
         docs = await run_in_threadpool(lambda: base.listar(status=STATUS_PENDENTE))
         escopo = _leitor(usuario)
         docs = [d for d in docs if escopo.pode_gravar(d.cofre, d.setor, d.atribuicao)]
@@ -794,75 +794,75 @@ def criar_portal(config: Config, base: Base) -> Starlette:
     async def admin_estrutura(req: Request, usuario: dict):
         return _json(await run_in_threadpool(_estrutura_completa))
 
-    # ---- bots cadastrados (v0.5): cadastro, URL, versões e propostas
-    def _leitor(usuario: dict) -> Bot:
-        """O que a pessoa lê e onde grava, para validar o consumo e a gravação dos bots dela."""
+    # ---- agentes cadastrados (v0.5): cadastro, URL, versões e propostas
+    def _leitor(usuario: dict) -> Agente:
+        """O que a pessoa lê e onde grava, para validar o consumo e a gravação dos agentes dela."""
         acesso = None if usuario.get("papel") == "admin" else usuario.get("acesso")
-        return Bot.do_acesso(usuario["email"], acesso, dono=usuario["email"])
+        return Agente.do_acesso(usuario["email"], acesso, dono=usuario["email"])
 
-    def _url_bot(req: Request, token: str) -> str:
+    def _url_agente(req: Request, token: str) -> str:
         raiz = config.url_publica.rstrip("/") if config.url_publica else f"{req.url.scheme}://{req.url.netloc}"
-        return f"{raiz}/b/{token}"
+        return f"{raiz}/a/{token}"
 
-    def _bot_publico(b: dict) -> dict:
+    def _agente_publico(b: dict) -> dict:
         campos = ("id", "chave", "nome", "descricao", "dono", "tipo", "cliente", "consumo", "gravacao", "situacao",
                   "url_ativa", "token_prefixo", "token_criado_em", "oauth_client_id", "versao", "criado_em",
                   "atualizado_em", "ultimo_acesso", "ultimo_hash", "ultima_situacao", "ultima_mensagem")
         return {k: b.get(k) for k in campos}
 
-    def _ve_todos_bots(usuario: dict) -> bool:
-        return usuario.get("papel") == "admin" or _tem(usuario, "bots_aprovar")
+    def _ve_todos_agentes(usuario: dict) -> bool:
+        return usuario.get("papel") == "admin" or _tem(usuario, "agentes_aprovar")
 
-    def _meu_bot(req: Request, usuario: dict, todos: bool = False) -> tuple[dict | None, JSONResponse | None]:
-        """O bot da rota, se a pessoa é dona ou admin. todos=True: também quem aprova propostas de bots
-        (só para ler e decidir; editar o cadastro de bot alheio continua só com o admin)."""
+    def _meu_agente(req: Request, usuario: dict, todos: bool = False) -> tuple[dict | None, JSONResponse | None]:
+        """O agente da rota, se a pessoa é dona ou admin. todos=True: também quem aprova propostas de agentes
+        (só para ler e decidir; editar o cadastro de agente alheio continua só com o admin)."""
         try:
-            bot_id = int(req.path_params["id"])
+            agente_id = int(req.path_params["id"])
         except ValueError:
-            return None, _erro("bot não encontrado", 404)
-        b = base.bot(bot_id)
+            return None, _erro("agente não encontrado", 404)
+        b = base.agente(agente_id)
         pode = usuario.get("papel") == "admin" or b is not None and (
-            b["dono"] == usuario["email"] or (todos and _ve_todos_bots(usuario)))
+            b["dono"] == usuario["email"] or (todos and _ve_todos_agentes(usuario)))
         if not b or not pode:
-            return None, _erro("bot não encontrado", 404)
+            return None, _erro("agente não encontrado", 404)
         return b, None
 
-    async def bots_listar(req: Request, usuario: dict):
-        dono = None if _ve_todos_bots(usuario) else usuario["email"]
-        lista = await run_in_threadpool(lambda: base.bots(dono))
-        pend = await run_in_threadpool(lambda: base.propostas_bot(donos=dono, situacao="pendente", limite=1000))
+    async def agentes_listar(req: Request, usuario: dict):
+        dono = None if _ve_todos_agentes(usuario) else usuario["email"]
+        lista = await run_in_threadpool(lambda: base.agentes(dono))
+        pend = await run_in_threadpool(lambda: base.propostas_agente(donos=dono, situacao="pendente", limite=1000))
         n: dict[int, int] = {}
         for p in pend:
-            n[p["bot_id"]] = n.get(p["bot_id"], 0) + 1
-        return _json([_bot_publico(b) | {"propostas_pendentes": n.get(b["id"], 0)} for b in lista])
+            n[p["agente_id"]] = n.get(p["agente_id"], 0) + 1
+        return _json([_agente_publico(b) | {"propostas_pendentes": n.get(b["id"], 0)} for b in lista])
 
-    def _campos_bot(d: dict, usuario: dict, novo: bool) -> dict:
+    def _campos_agente(d: dict, usuario: dict, novo: bool) -> dict:
         leitor = _leitor(usuario)
         mud: dict[str, Any] = {}
         if novo or "nome" in d:
             nome = str(d.get("nome") or "").strip()
             if not (3 <= len(nome) <= 80):
-                raise ValueError("nome do bot: 3 a 80 caracteres")
+                raise ValueError("nome do agente: 3 a 80 caracteres")
             mud["nome"] = nome
         if novo or "descricao" in d:
             mud["descricao"] = str(d.get("descricao") or "").strip()[:500]
         if novo or "cliente" in d:
-            if (d.get("cliente") or "openbot") not in CLIENTES_BOT:
-                raise ValueError(f"cliente: {', '.join(CLIENTES_BOT)}")
+            if (d.get("cliente") or "openbot") not in CLIENTES_AGENTE:
+                raise ValueError(f"cliente: {', '.join(CLIENTES_AGENTE)}")
             mud["cliente"] = d.get("cliente") or "openbot"
         if novo or "tipo" in d:
             tipo = d.get("tipo") or "normal"
-            if tipo not in TIPOS_BOT:
+            if tipo not in TIPOS_AGENTE:
                 raise ValueError("tipo: normal ou admin")
             if tipo == "admin" and usuario.get("papel") != "admin":
-                raise PermissionError("só administradores criam bots do tipo admin")
+                raise PermissionError("só administradores criam agentes do tipo admin")
             mud["tipo"] = tipo
         if novo or "consumo" in d:
             mud["consumo"] = catalogo.validar_consumo(d.get("consumo"), leitor, base)
         if novo or "gravacao" in d:
             mud["gravacao"] = catalogo.validar_gravacao(d.get("gravacao"), leitor)
         if "situacao" in d:
-            if d["situacao"] not in SITUACOES_BOT or d["situacao"] == "aguardando":
+            if d["situacao"] not in SITUACOES_AGENTE or d["situacao"] == "aguardando":
                 raise ValueError("situação: ativo, pausado ou arquivado")
             mud["situacao"] = d["situacao"]
         if "oauth_client_id" in d and not novo:
@@ -874,12 +874,12 @@ def criar_portal(config: Config, base: Base) -> Starlette:
             mud["oauth_client_id"] = cid
         return mud
 
-    async def bots_criar(req: Request, usuario: dict):
+    async def agentes_criar(req: Request, usuario: dict):
         d = await _corpo(req)
         if d is None:
             return _erro("envie JSON", 415)
         try:
-            campos = await run_in_threadpool(_campos_bot, d, usuario, True)
+            campos = await run_in_threadpool(_campos_agente, d, usuario, True)
             definicao = catalogo.validar_definicao(d.get("definicao") or catalogo.DEFINICAO_INICIAL)
         except PermissionError as e:
             return _erro(str(e), 403)
@@ -887,30 +887,30 @@ def criar_portal(config: Config, base: Base) -> Starlette:
             return _erro(str(e), 400)
 
         def criar():
-            raiz = (normalizar(campos["nome"]) or "bot")[:50]
+            raiz = (normalizar(campos["nome"]) or "agente")[:50]
             for i in range(1, 100):
                 chave = raiz if i == 1 else f"{raiz}-{i}"
                 try:
-                    return base.criar_bot(chave=chave, dono=usuario["email"], definicao=definicao, **campos)
+                    return base.criar_agente(chave=chave, dono=usuario["email"], definicao=definicao, **campos)
                 except ValueError:
                     continue
-            raise ValueError("não foi possível gerar um identificador para o bot")
-        bot_id, token = await run_in_threadpool(criar)
-        b = await run_in_threadpool(base.bot, bot_id)
-        await run_in_threadpool(base.auditar, usuario["email"], "bot.criar", f"bot:{b['chave']}",
+            raise ValueError("não foi possível gerar um identificador para o agente")
+        agente_id, token = await run_in_threadpool(criar)
+        b = await run_in_threadpool(base.agente, agente_id)
+        await run_in_threadpool(base.auditar, usuario["email"], "agente.criar", f"agente:{b['chave']}",
                                 {"tipo": b["tipo"], "cliente": b["cliente"], "consumo": b["consumo"]})
-        return _json(_bot_publico(b) | {"url": _url_bot(req, token)}, 201)
+        return _json(_agente_publico(b) | {"url": _url_agente(req, token)}, 201)
 
-    async def bots_ver(req: Request, usuario: dict):
-        b, erro = await run_in_threadpool(_meu_bot, req, usuario, True)
+    async def agentes_ver(req: Request, usuario: dict):
+        b, erro = await run_in_threadpool(_meu_agente, req, usuario, True)
         if erro:
             return erro
-        versoes = await run_in_threadpool(base.bot_versoes, b["id"])
-        props = await run_in_threadpool(lambda: base.propostas_bot(bot_id=b["id"], limite=100))
+        versoes = await run_in_threadpool(base.agente_versoes, b["id"])
+        props = await run_in_threadpool(lambda: base.propostas_agente(agente_id=b["id"], limite=100))
         dono = await run_in_threadpool(base.usuario, b["dono"])
-        leitor = await run_in_threadpool(catalogo.bot_do_cadastro, base, b)
-        docs = await run_in_threadpool(catalogo.documentos_do_bot, base, b, leitor) if leitor else []
-        return _json(_bot_publico(b) | {
+        leitor = await run_in_threadpool(catalogo.agente_do_cadastro, base, b)
+        docs = await run_in_threadpool(catalogo.documentos_do_agente, base, b, leitor) if leitor else []
+        return _json(_agente_publico(b) | {
             "dono_nome": dono["nome"] if dono else b["dono"],
             "definicao": versoes[0]["definicao"] if versoes else catalogo.DEFINICAO_INICIAL,
             "versoes": [{k: v[k] for k in ("numero", "hash", "nota", "autor", "origem", "criado_em")} for v in versoes],
@@ -919,32 +919,32 @@ def criar_portal(config: Config, base: Base) -> Starlette:
             "regra_de_ouro": catalogo.REGRA_DE_OURO,
             "regra_credenciais": catalogo.REGRA_CREDENCIAIS,
             "permissoes_recomendadas": catalogo.permissoes_recomendadas(b["tipo"], (versoes[0]["definicao"] if versoes else {}).get("credenciais") or []),
-            "como_conectar": catalogo.como_conectar("<URL do bot>", b["cliente"], _url_bot(req, "x").rsplit("/b/", 1)[0]),
+            "como_conectar": catalogo.como_conectar("<URL do agente>", b["cliente"], _url_agente(req, "x").rsplit("/a/", 1)[0]),
         })
 
-    async def bots_editar(req: Request, usuario: dict):
-        b, erro = await run_in_threadpool(_meu_bot, req, usuario)
+    async def agentes_editar(req: Request, usuario: dict):
+        b, erro = await run_in_threadpool(_meu_agente, req, usuario)
         if erro:
             return erro
         d = await _corpo(req)
         if d is None:
             return _erro("envie JSON", 415)
         if b["situacao"] == "aguardando" and "situacao" in d:
-            return _erro("este bot foi cadastrado por outro bot: use Aprovar ou Recusar", 409)
+            return _erro("este agente foi cadastrado por outro agente: use Aprovar ou Recusar", 409)
         try:
-            mud = await run_in_threadpool(_campos_bot, d, usuario, False)
+            mud = await run_in_threadpool(_campos_agente, d, usuario, False)
         except PermissionError as e:
             return _erro(str(e), 403)
         except ValueError as e:
             return _erro(str(e), 400)
         if mud:
-            await run_in_threadpool(lambda: base.atualizar_bot(b["id"], **mud))
-            await run_in_threadpool(base.auditar, usuario["email"], "bot.editar", f"bot:{b['chave']}", mud)
-        return _json(_bot_publico(await run_in_threadpool(base.bot, b["id"])))
+            await run_in_threadpool(lambda: base.atualizar_agente(b["id"], **mud))
+            await run_in_threadpool(base.auditar, usuario["email"], "agente.editar", f"agente:{b['chave']}", mud)
+        return _json(_agente_publico(await run_in_threadpool(base.agente, b["id"])))
 
-    async def bots_definicao(req: Request, usuario: dict):
-        """Admin (ou quem aprova propostas de bots) publica direto; as demais pessoas viram proposta."""
-        b, erro = await run_in_threadpool(_meu_bot, req, usuario)
+    async def agentes_definicao(req: Request, usuario: dict):
+        """Admin (ou quem aprova propostas de agentes) publica direto; as demais pessoas viram proposta."""
+        b, erro = await run_in_threadpool(_meu_agente, req, usuario)
         if erro:
             return erro
         d = await _corpo(req)
@@ -955,10 +955,10 @@ def criar_portal(config: Config, base: Base) -> Starlette:
             definicao = catalogo.validar_definicao(d.get("definicao"))
         except ValueError as e:
             return _erro(str(e), 400)
-        if _ve_todos_bots(usuario):
-            n = await run_in_threadpool(lambda: base.publicar_versao_bot(b["id"], definicao, usuario["email"], "portal",
+        if _ve_todos_agentes(usuario):
+            n = await run_in_threadpool(lambda: base.publicar_versao_agente(b["id"], definicao, usuario["email"], "portal",
                                                                           nota or "Editado no portal"))
-            await run_in_threadpool(base.auditar, usuario["email"], "bot.versao.publicar", f"bot:{b['chave']}", {"versao": n})
+            await run_in_threadpool(base.auditar, usuario["email"], "agente.versao.publicar", f"agente:{b['chave']}", {"versao": n})
             return _json({"publicada": True, "versao": n})
         try:
             r = await run_in_threadpool(lambda: catalogo.registrar_proposta(
@@ -968,37 +968,37 @@ def criar_portal(config: Config, base: Base) -> Starlette:
             return _erro(str(e), 400)
         return _json({"publicada": False, "proposta": r["id"]}, 202)
 
-    async def bots_nova_url(req: Request, usuario: dict):
-        b, erro = await run_in_threadpool(_meu_bot, req, usuario)
+    async def agentes_nova_url(req: Request, usuario: dict):
+        b, erro = await run_in_threadpool(_meu_agente, req, usuario)
         if erro:
             return erro
         if b["situacao"] == "aguardando":
-            return _erro("bot aguardando aprovação: aprove o cadastro para gerar a URL", 409)
-        token = await run_in_threadpool(base.trocar_token_bot, b["id"])
-        await run_in_threadpool(base.auditar, usuario["email"], "bot.url.trocar", f"bot:{b['chave']}", None)
-        return _json({"url": _url_bot(req, token)})
+            return _erro("agente aguardando aprovação: aprove o cadastro para gerar a URL", 409)
+        token = await run_in_threadpool(base.trocar_token_agente, b["id"])
+        await run_in_threadpool(base.auditar, usuario["email"], "agente.url.trocar", f"agente:{b['chave']}", None)
+        return _json({"url": _url_agente(req, token)})
 
-    async def bots_aprovar(req: Request, usuario: dict):
-        """Admin aprova o cadastro feito por um bot: o bot passa a existir e a URL é gerada agora."""
-        b, erro = await run_in_threadpool(_meu_bot, req, usuario, True)
+    async def agentes_aprovar(req: Request, usuario: dict):
+        """Admin aprova o cadastro feito por um agente: o agente passa a existir e a URL é gerada agora."""
+        b, erro = await run_in_threadpool(_meu_agente, req, usuario, True)
         if erro:
             return erro
         if b["situacao"] != "aguardando":
-            return _erro("este bot não está aguardando aprovação", 409)
+            return _erro("este agente não está aguardando aprovação", 409)
         if not b["consumo"]:
-            return _erro("escolha o que o bot consome (Editar cadastro) antes de aprovar", 409)
-        token = await run_in_threadpool(base.aprovar_bot_aguardando, b["id"])
-        await run_in_threadpool(base.auditar, usuario["email"], "bot.aprovar", f"bot:{b['chave']}", {"consumo": b["consumo"]})
-        return _json({"url": _url_bot(req, token)})
+            return _erro("escolha o que o agente consome (Editar cadastro) antes de aprovar", 409)
+        token = await run_in_threadpool(base.aprovar_agente_aguardando, b["id"])
+        await run_in_threadpool(base.auditar, usuario["email"], "agente.aprovar", f"agente:{b['chave']}", {"consumo": b["consumo"]})
+        return _json({"url": _url_agente(req, token)})
 
-    async def bots_recusar(req: Request, usuario: dict):
-        b, erro = await run_in_threadpool(_meu_bot, req, usuario, True)
+    async def agentes_recusar(req: Request, usuario: dict):
+        b, erro = await run_in_threadpool(_meu_agente, req, usuario, True)
         if erro:
             return erro
         if b["situacao"] != "aguardando":
-            return _erro("este bot não está aguardando aprovação", 409)
-        await run_in_threadpool(lambda: base.atualizar_bot(b["id"], situacao="arquivado"))
-        await run_in_threadpool(base.auditar, usuario["email"], "bot.recusar", f"bot:{b['chave']}", None)
+            return _erro("este agente não está aguardando aprovação", 409)
+        await run_in_threadpool(lambda: base.atualizar_agente(b["id"], situacao="arquivado"))
+        await run_in_threadpool(base.auditar, usuario["email"], "agente.recusar", f"agente:{b['chave']}", None)
         return _json({"ok": True})
 
     async def skills_padrao_listar(req: Request, usuario: dict):
@@ -1016,63 +1016,63 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         except ValueError as e:
             return _erro(str(e), 400)
         await run_in_threadpool(base.salvar_skill_padrao, nome, conteudo, usuario["email"])
-        await run_in_threadpool(base.auditar, usuario["email"], "bot.skill_padrao.salvar", f"skill:{nome}", {"tamanho": len(conteudo)})
+        await run_in_threadpool(base.auditar, usuario["email"], "agente.skill_padrao.salvar", f"skill:{nome}", {"tamanho": len(conteudo)})
         return _json({"ok": True})
 
     async def skills_padrao_restaurar(req: Request, usuario: dict):
         nome = req.path_params["nome"]
         await run_in_threadpool(base.restaurar_skill_padrao, nome)
-        await run_in_threadpool(base.auditar, usuario["email"], "bot.skill_padrao.restaurar", f"skill:{nome}", None)
+        await run_in_threadpool(base.auditar, usuario["email"], "agente.skill_padrao.restaurar", f"skill:{nome}", None)
         return _json({"ok": True})
 
-    async def bots_revogar_url(req: Request, usuario: dict):
-        b, erro = await run_in_threadpool(_meu_bot, req, usuario)
+    async def agentes_revogar_url(req: Request, usuario: dict):
+        b, erro = await run_in_threadpool(_meu_agente, req, usuario)
         if erro:
             return erro
-        await run_in_threadpool(base.revogar_token_bot, b["id"])
-        await run_in_threadpool(base.auditar, usuario["email"], "bot.url.revogar", f"bot:{b['chave']}", None)
+        await run_in_threadpool(base.revogar_token_agente, b["id"])
+        await run_in_threadpool(base.auditar, usuario["email"], "agente.url.revogar", f"agente:{b['chave']}", None)
         return _json({"ok": True})
 
-    async def bots_reverter(req: Request, usuario: dict):
-        b, erro = await run_in_threadpool(_meu_bot, req, usuario, True)
+    async def agentes_reverter(req: Request, usuario: dict):
+        b, erro = await run_in_threadpool(_meu_agente, req, usuario, True)
         if erro:
             return erro
         d = await _corpo(req) or {}
         try:
-            n = await run_in_threadpool(lambda: base.reverter_bot(b["id"], int(d.get("para")), usuario["email"]))
+            n = await run_in_threadpool(lambda: base.reverter_agente(b["id"], int(d.get("para")), usuario["email"]))
         except (TypeError, ValueError):
             return _erro("versão não encontrada", 404)
-        await run_in_threadpool(base.auditar, usuario["email"], "bot.reverter", f"bot:{b['chave']}",
+        await run_in_threadpool(base.auditar, usuario["email"], "agente.reverter", f"agente:{b['chave']}",
                                 {"para": d.get("para"), "versao": n})
         return _json({"versao": n})
 
-    async def bots_versao(req: Request, usuario: dict):
-        b, erro = await run_in_threadpool(_meu_bot, req, usuario, True)
+    async def agentes_versao(req: Request, usuario: dict):
+        b, erro = await run_in_threadpool(_meu_agente, req, usuario, True)
         if erro:
             return erro
         try:
-            v = await run_in_threadpool(base.bot_versao, b["id"], int(req.path_params["n"]))
+            v = await run_in_threadpool(base.agente_versao, b["id"], int(req.path_params["n"]))
         except ValueError:
             v = None
         return _json(v) if v else _erro("versão não encontrada", 404)
 
-    async def bots_previa(req: Request, usuario: dict):
-        b, erro = await run_in_threadpool(_meu_bot, req, usuario, True)
+    async def agentes_previa(req: Request, usuario: dict):
+        b, erro = await run_in_threadpool(_meu_agente, req, usuario, True)
         if erro:
             return erro
-        leitor = await run_in_threadpool(catalogo.bot_do_cadastro, base, {**b, "situacao": "ativo"})
+        leitor = await run_in_threadpool(catalogo.agente_do_cadastro, base, {**b, "situacao": "ativo"})
         if leitor is None:
-            return _erro("o dono do bot está desativado", 409)
-        m = await run_in_threadpool(catalogo.montar_manifesto, base, b, leitor, _url_bot(req, "ftb_<token-da-url>"))
+            return _erro("o dono do agente está desativado", 409)
+        m = await run_in_threadpool(catalogo.montar_manifesto, base, b, leitor, _url_agente(req, "ftag_<token-da-url>"))
         try:
             return _json(catalogo.renderizar(m, req.query_params.get("cliente") or b["cliente"]))
         except ValueError as e:
             return _erro(str(e), 400)
 
     async def propostas_listar(req: Request, usuario: dict):
-        dono = None if _ve_todos_bots(usuario) else usuario["email"]
+        dono = None if _ve_todos_agentes(usuario) else usuario["email"]
         situacao = req.query_params.get("situacao") or None
-        return _json(await run_in_threadpool(lambda: base.propostas_bot(donos=dono, situacao=situacao)))
+        return _json(await run_in_threadpool(lambda: base.propostas_agente(donos=dono, situacao=situacao)))
 
     async def propostas_decidir(req: Request, usuario: dict):
         try:
@@ -1082,23 +1082,23 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         d = await _corpo(req)
         if d is None:
             return _erro("envie JSON", 415)
-        p = await run_in_threadpool(base.proposta_bot, pid)
+        p = await run_in_threadpool(base.proposta_agente, pid)
         if not p:
             return _erro("proposta não encontrada", 404)
-        b = await run_in_threadpool(base.bot, p["bot_id"])
+        b = await run_in_threadpool(base.agente, p["agente_id"])
         aprovar = d.get("aprovar") is True
         try:
-            r = await run_in_threadpool(lambda: base.decidir_proposta_bot(
+            r = await run_in_threadpool(lambda: base.decidir_proposta_agente(
                 pid, aprovar=aprovar, ator=usuario["email"], motivo=str(d.get("motivo") or "")))
         except ValueError as e:
             return _erro(str(e), 409)
-        await run_in_threadpool(base.auditar, usuario["email"], "bot.proposta." + ("aprovar" if aprovar else "rejeitar"),
-                                f"bot:{b['chave']}", {"proposta": pid, **r})
+        await run_in_threadpool(base.auditar, usuario["email"], "agente.proposta." + ("aprovar" if aprovar else "rejeitar"),
+                                f"agente:{b['chave']}", {"proposta": pid, **r})
         return _json(r)
 
     def _arvore_nos(usuario: dict) -> list[dict]:
         """Cofres > setores > atribuições > documentos que a pessoa lê: o seletor do cadastro.
-        `grava` diz se a pessoa pode gravar aprendizados na atribuição (opção de gravação do bot)."""
+        `grava` diz se a pessoa pode gravar aprendizados na atribuição (opção de gravação do agente)."""
         leitor = _leitor(usuario)
         saida = []
         for c in _cofres_visiveis(usuario):
@@ -1154,24 +1154,24 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         Route("/api/v1/admin/auditoria", exige("auditoria")(admin_auditoria), methods=["GET"]),
         Route("/api/v1/admin/permissoes", exige("usuarios")(admin_permissoes), methods=["GET"]),
         Route("/api/v1/admin/estrutura", exige("usuarios")(admin_estrutura), methods=["GET"]),
-        Route("/api/v1/nos", exige("mapa", "bots_editar", "bots_criar", alguma=True)(nos)),
-        Route("/api/v1/bots", exige("bots_ver")(bots_listar), methods=["GET"]),
-        Route("/api/v1/bots", exige("bots_criar")(bots_criar), methods=["POST"]),
-        Route("/api/v1/bots/{id}", exige("bots_ver")(bots_ver), methods=["GET"]),
-        Route("/api/v1/bots/{id}", exige("bots_editar")(bots_editar), methods=["PATCH"]),
-        Route("/api/v1/bots/{id}/definicao", exige("bots_editar")(bots_definicao), methods=["POST"]),
-        Route("/api/v1/bots/{id}/url", exige("bots_editar")(bots_nova_url), methods=["POST"]),
-        Route("/api/v1/bots/{id}/url", exige("bots_editar")(bots_revogar_url), methods=["DELETE"]),
-        Route("/api/v1/skills-padrao", exige("bots_ver", "documentacao", alguma=True)(skills_padrao_listar), methods=["GET"]),
+        Route("/api/v1/nos", exige("mapa", "agentes_editar", "agentes_criar", alguma=True)(nos)),
+        Route("/api/v1/agentes", exige("agentes_ver")(agentes_listar), methods=["GET"]),
+        Route("/api/v1/agentes", exige("agentes_criar")(agentes_criar), methods=["POST"]),
+        Route("/api/v1/agentes/{id}", exige("agentes_ver")(agentes_ver), methods=["GET"]),
+        Route("/api/v1/agentes/{id}", exige("agentes_editar")(agentes_editar), methods=["PATCH"]),
+        Route("/api/v1/agentes/{id}/definicao", exige("agentes_editar")(agentes_definicao), methods=["POST"]),
+        Route("/api/v1/agentes/{id}/url", exige("agentes_editar")(agentes_nova_url), methods=["POST"]),
+        Route("/api/v1/agentes/{id}/url", exige("agentes_editar")(agentes_revogar_url), methods=["DELETE"]),
+        Route("/api/v1/skills-padrao", exige("agentes_ver", "documentacao", alguma=True)(skills_padrao_listar), methods=["GET"]),
         Route("/api/v1/skills-padrao/{nome}", exige("skills_padrao")(skills_padrao_salvar), methods=["PUT"]),
         Route("/api/v1/skills-padrao/{nome}", exige("skills_padrao")(skills_padrao_restaurar), methods=["DELETE"]),
-        Route("/api/v1/bots/{id}/aprovar", exige("bots_aprovar", "bots_criar")(bots_aprovar), methods=["POST"]),
-        Route("/api/v1/bots/{id}/recusar", exige("bots_aprovar")(bots_recusar), methods=["POST"]),
-        Route("/api/v1/bots/{id}/reverter", exige("bots_aprovar")(bots_reverter), methods=["POST"]),
-        Route("/api/v1/bots/{id}/versoes/{n}", exige("bots_ver")(bots_versao), methods=["GET"]),
-        Route("/api/v1/bots/{id}/previa", exige("bots_ver")(bots_previa), methods=["GET"]),
-        Route("/api/v1/propostas", exige("bots_ver")(propostas_listar), methods=["GET"]),
-        Route("/api/v1/propostas/{id}/decidir", exige("bots_aprovar")(propostas_decidir), methods=["POST"]),
+        Route("/api/v1/agentes/{id}/aprovar", exige("agentes_aprovar", "agentes_criar")(agentes_aprovar), methods=["POST"]),
+        Route("/api/v1/agentes/{id}/recusar", exige("agentes_aprovar")(agentes_recusar), methods=["POST"]),
+        Route("/api/v1/agentes/{id}/reverter", exige("agentes_aprovar")(agentes_reverter), methods=["POST"]),
+        Route("/api/v1/agentes/{id}/versoes/{n}", exige("agentes_ver")(agentes_versao), methods=["GET"]),
+        Route("/api/v1/agentes/{id}/previa", exige("agentes_ver")(agentes_previa), methods=["GET"]),
+        Route("/api/v1/propostas", exige("agentes_ver")(propostas_listar), methods=["GET"]),
+        Route("/api/v1/propostas/{id}/decidir", exige("agentes_aprovar")(propostas_decidir), methods=["POST"]),
         Route("/portal/autorizar", autorizar),
         Mount("/portal", StaticFiles(directory=WEB), name="portal"),
     ]

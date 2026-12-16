@@ -23,7 +23,7 @@ Qualquer achado: pare e tire do commit. Exemplos usam `<DOMINIO>`, `<SEU_EMAIL>`
 ## 2. Autenticação e autorização (se tocou no código)
 
 - [ ] Rota nova do portal está em `protegido` ou `so_admin`? Escrita só aceita JSON?
-- [ ] Ferramenta MCP nova chama `_bot(ctx)` e `_cofres(...)`? Se grava, confere escopo e `pode_gravar`?
+- [ ] Ferramenta MCP nova chama `_agente(ctx)` e `_cofres(...)`? Se grava, confere escopo e `pode_gravar`?
 - [ ] O acesso é recalculado a cada chamada (nada de cache do acesso da pessoa)?
 - [ ] Tokens, códigos e cookies continuam guardados só como sha256 (`hash_texto`, `_sha`)?
 - [ ] `redirect_uri` continua com comparação exata? PKCE continua obrigatório?
@@ -33,7 +33,7 @@ Qualquer achado: pare e tire do commit. Exemplos usam `<DOMINIO>`, `<SEU_EMAIL>`
 - [ ] CSP e cabeçalhos de `portal.py` intactos? Nenhum script de terceiros?
 - [ ] Nada de `FOTON_COOKIE_SEGURO=false`, `FOTON_OAUTH_REGISTRO=aberto` (ou o antigo `FOTON_OAUTH_REGISTRO_ABERTO=true`) como padrão.
 - [ ] `.env` fora do backup e da imagem; `deploy/requirements.lock` atualizado se mudou dependência.
-- [ ] Bots continuam sem poder ingerir, aprovar, rejeitar ou apagar.
+- [ ] Agentes continuam sem poder ingerir, aprovar, rejeitar ou apagar.
 
 ## 3. Testes
 

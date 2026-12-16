@@ -1,10 +1,10 @@
 """Permissões por usuário (v0.9): uma flag por área do portal.
 
-No portal, "agente" é o nome visível do que o código chama de bot (rotas, campos e chaves seguem bot/bots).
+No portal, "agente" é o nome visível do que o código chama de agente (rotas, campos e chaves seguem agente/agentes).
 
 O administrador tem todas, sempre. Para os membros, a lista fica em `usuarios.permissoes` (JSON);
 NULL quer dizer "padrão de membro" (PADRAO_MEMBRO), o que leva os usuários antigos para o formato
-novo sem migrar dados e já fecha a criação de bots por quem não é administrador.
+novo sem migrar dados e já fecha a criação de agentes por quem não é administrador.
 """
 from __future__ import annotations
 
@@ -13,10 +13,10 @@ PERMISSOES: dict[str, tuple[str, str]] = {
     "mapa": ("Mapa e busca", "Ver o mapa, abrir documentos e buscar na base (dentro dos cofres liberados)."),
     "documentacao": ("SKILL.md e documentação", "Ver e copiar a SKILL.md e a página de como conectar."),
     "conexoes": ("Conexões OAuth", "Autorizar aplicativos por login OAuth (ex.: Claude Code) e gerenciar Minhas conexões."),
-    "bots_ver": ("Ver agentes", "Ver os próprios agentes, as versões e as propostas deles."),
-    "bots_editar": ("Editar agentes", "Editar o cadastro dos próprios agentes, propor mudanças e trocar ou revogar a URL."),
-    "bots_criar": ("Criar agentes", "Cadastrar agentes novos."),
-    "bots_aprovar": ("Aprovar propostas de agentes",
+    "agentes_ver": ("Ver agentes", "Ver os próprios agentes, as versões e as propostas deles."),
+    "agentes_editar": ("Editar agentes", "Editar o cadastro dos próprios agentes, propor mudanças e trocar ou revogar a URL."),
+    "agentes_criar": ("Criar agentes", "Cadastrar agentes novos."),
+    "agentes_aprovar": ("Aprovar propostas de agentes",
                      "Ver todos os agentes, aprovar ou rejeitar propostas e cadastros feitos por agentes e reverter versões."),
     "revisao": ("Revisar rotinas e aprendizados",
                 "Aprovar ou rejeitar o que os agentes propuseram, só nos cofres, setores e atribuições da pessoa."),
@@ -29,11 +29,11 @@ PERMISSOES: dict[str, tuple[str, str]] = {
 TODAS = tuple(PERMISSOES)
 
 # O que um membro tem quando ninguém escolheu outra coisa: o mesmo que tinha até a v0.8.2,
-# menos criar bots (só administradores criam, decisão do Glaucio em 16/dez/2026).
-PADRAO_MEMBRO = ("mapa", "documentacao", "conexoes", "bots_ver", "bots_editar")
+# menos criar agentes (só administradores criam, decisão do Glaucio em 16/dez/2026).
+PADRAO_MEMBRO = ("mapa", "documentacao", "conexoes", "agentes_ver", "agentes_editar")
 
-# Quem tem uma destas precisa enxergar a lista de bots para usá-la.
-_IMPLICA = {"bots_editar": ("bots_ver",), "bots_criar": ("bots_ver",), "bots_aprovar": ("bots_ver",)}
+# Quem tem uma destas precisa enxergar a lista de agentes para usá-la.
+_IMPLICA = {"agentes_editar": ("agentes_ver",), "agentes_criar": ("agentes_ver",), "agentes_aprovar": ("agentes_ver",)}
 
 
 def normalizar(valor) -> list[str] | None:

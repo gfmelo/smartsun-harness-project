@@ -15,7 +15,7 @@ Foque em:
 - rotas ou ferramentas novas sem checagem de sessão, papel, cofre, escopo ou atribuição;
 - tokens, códigos ou cookies guardados sem hash; comparação que não é em tempo constante;
 - `redirect_uri`, PKCE, rotação de refresh e revogação;
-- bots ganhando poder de ingerir, aprovar, rejeitar ou apagar;
+- agentes ganhando poder de ingerir, aprovar, rejeitar ou apagar;
 - padrões inseguros no `.env.example`, `docker-compose.yml`, `Caddyfile` ou guias.
 
 Rode `pytest -q tests/test_oauth.py tests/test_portal.py` quando houver Python disponível.

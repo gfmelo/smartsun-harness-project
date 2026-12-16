@@ -51,7 +51,7 @@ troca a senha e encerra as sessões abertas.
 | `GET /eu` | nome, cofres visíveis e URL do MCP |
 | `GET /mapa?cofre=` | setores > atribuições > documentos do cofre (grafo e biblioteca) |
 | `GET /documentos/{id}` | documento completo |
-| `GET /busca?q=&cofre=` | a mesma busca híbrida dos bots |
+| `GET /busca?q=&cofre=` | a mesma busca híbrida dos agentes |
 | `GET /skill?cofre=` | SKILL.md do cofre, gerada com os setores atuais |
 | `GET /oauth/pedido?pedido=` | dados do pedido de autorização (página de consentimento) |
 | `POST /oauth/decidir` `{pedido, aprovar}` | decide e devolve `{redirect}` |
@@ -88,7 +88,7 @@ estrutura real da empresa fica na VPS, fora deste repositório público.
 ## Suposições a confirmar
 
 1. Contas criadas por um administrador (portal ou CLI). Sem cadastro aberto e sem login Google/Microsoft.
-2. A aba Agentes é o catálogo de bots (v0.9); a vitrine Lúmen, Prisma e Zênite e a aba Custos saíram.
+2. A aba Agentes é o catálogo de agentes (v0.9); a vitrine Lúmen, Prisma e Zênite e a aba Custos saíram.
 3. Cada área do portal depende das permissões do usuário (v0.9): ver docs/cofre-tecnico/acesso-e-permissoes.md.
 4. Skills por atribuição: ainda não há catálogo; a skill do cofre cobre todas.
 5. Aprovar e rejeitar aprendizados continua pela CLI; o portal só mostra os pendentes.

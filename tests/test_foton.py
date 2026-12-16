@@ -99,7 +99,7 @@ def test_ferramentas_mcp(base, pasta):
     nomes = {t.name for t in asyncio.run(mcp.list_tools())}
     assert nomes == {
         "identidade", "estrutura_conhecimento", "buscar_conhecimento", "ler_documento", "listar_documentos",
-        "gravar_aprendizado", "meu_bot", "propor_melhoria_bot", "avisar_memoria_local", "submeter_bot", "propor_documento",
+        "gravar_aprendizado", "meu_agente", "propor_melhoria_agente", "avisar_memoria_local", "submeter_agente", "propor_documento",
     }
 
     _chamar(mcp, "gravar_aprendizado", {
@@ -163,7 +163,7 @@ def test_tokens_e_permissao_por_cofre(base, pasta):
     ingerir_pasta(base, pasta)
     mcp = criar_servidor(Config(modelo_embeddings="hash", tokens=tokens), base)
 
-    class Ctx:  # simula o contexto de uma requisição HTTP com o token do bot
+    class Ctx:  # simula o contexto de uma requisição HTTP com o token do agente
         headers = {"authorization": "Bearer t1"}
 
     # chama as funções diretamente com o contexto simulado
@@ -201,7 +201,7 @@ def test_limite_de_taxa():
     lim = LimiteDeTaxa(por_minuto=3)
     assert [lim.consumir("a") for _ in range(3)] == [0, 0, 0]
     assert lim.consumir("a") > 0
-    assert lim.consumir("b") == 0  # cada bot tem o seu balde
+    assert lim.consumir("b") == 0  # cada agente tem o seu balde
 
 
 def test_leituras_em_paralelo(base, pasta):

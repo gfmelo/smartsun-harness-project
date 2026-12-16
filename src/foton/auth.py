@@ -1,6 +1,6 @@
-"""Autenticação por token (Authorization: Bearer <token>) e limite de uso por bot.
+"""Autenticação por token (Authorization: Bearer <token>) e limite de uso por agente.
 
-SUPOSIÇÃO: cada bot recebe um token próprio, configurado em FOTON_TOKENS,
+SUPOSIÇÃO: cada agente recebe um token próprio, configurado em FOTON_TOKENS,
 com a lista de cofres que pode acessar. Para internet, colocar atrás de
 HTTPS (Caddy, ver deploy/).
 """
@@ -14,25 +14,25 @@ import time
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from .config import Bot
+from .config import Agente
 
 ROTAS_LIVRES = {"/saude"}
 
 
-def bot_do_token(cabecalho: str | None, tokens: dict[str, Bot]) -> Bot | None:
+def agente_do_token(cabecalho: str | None, tokens: dict[str, Agente]) -> Agente | None:
     """Tokens fixos do FOTON_TOKENS (modo legado, servidor a servidor)."""
     if not cabecalho or not cabecalho.lower().startswith("bearer "):
         return None
     recebido = cabecalho[7:].strip()
     achado = None
-    for token, bot in tokens.items():  # percorre todos: tempo constante
+    for token, agente in tokens.items():  # percorre todos: tempo constante
         if hmac.compare_digest(recebido.encode(), token.encode()):
-            achado = bot
+            achado = agente
     return achado
 
 
 class LimiteDeTaxa:
-    """Balde de fichas por bot: até `por_minuto` requisições, recarga contínua."""
+    """Balde de fichas por agente: até `por_minuto` requisições, recarga contínua."""
 
     def __init__(self, por_minuto: int):
         self.capacidade = float(max(1, por_minuto))
@@ -53,7 +53,7 @@ class LimiteDeTaxa:
             return (1 - fichas) / self.taxa
 
 
-class LimitePorBot:
+class LimitePorAgente:
     """Limite de requisições por token em /mcp. A autenticação em si (OAuth ou token
     legado) é feita pelo SDK do MCP, que responde 401 com o endereço de login."""
 

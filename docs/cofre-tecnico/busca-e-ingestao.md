@@ -58,7 +58,7 @@ atribuição, origem ou status (o filtro vetorial só conhece o cofre).
 
 `cofres=None` busca em tudo (CLI, admin); lista vazia não busca em nada.
 
-## Aprendizados dos bots
+## Aprendizados dos agentes
 
 Gravados por `gravar_aprendizado` como documento `origem=aprendizado`, `status=pendente`,
 caminho `<cofre>/aprendizados/<carimbo>-<slug>`. Aparecem na busca marcados como

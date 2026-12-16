@@ -1,6 +1,6 @@
 ---
 name: revisar-aprendizados
-description: Conduz a revisão humana dos aprendizados que os bots gravaram no Fóton (status pendente), preparando um parecer por item para a pessoa aprovar ou rejeitar. Usar quando pedirem para revisar, aprovar ou limpar aprendizados pendentes.
+description: Conduz a revisão humana dos aprendizados que os agentes gravaram no Fóton (status pendente), preparando um parecer por item para a pessoa aprovar ou rejeitar. Usar quando pedirem para revisar, aprovar ou limpar aprendizados pendentes.
 ---
 
 # Revisar aprendizados

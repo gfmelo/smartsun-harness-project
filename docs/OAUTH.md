@@ -1,12 +1,12 @@
-# Login OAuth dos bots e agentes
+# Login OAuth dos agentes e agentes
 
-Os bots não usam mais token fixo: eles entram com o **login de uma pessoa** do
-portal, como no Brainiac. O bot passa a ter exatamente o acesso dessa pessoa,
+Os agentes não usam mais token fixo: eles entram com o **login de uma pessoa** do
+portal, como no Brainiac. O agente passa a ter exatamente o acesso dessa pessoa,
 no momento de cada chamada:
 
 - **lê** todos os cofres liberados para ela;
 - **grava aprendizados** só nas atribuições dela (ex.: `administrativo/financeiro/contas-a-pagar`);
-- se a pessoa for desativada, ou a conexão revogada, o bot perde o acesso na hora.
+- se a pessoa for desativada, ou a conexão revogada, o agente perde o acesso na hora.
 
 ## Fluxo
 
@@ -77,7 +77,7 @@ Depois, numa sessão nova: `/mcp` → `foton` → **Authenticate**, e chame a fe
 
 Precisam suportar OAuth em servidor MCP remoto (Authorization Code + PKCE). O OpenBot se
 registra sozinho: com `FOTON_OAUTH_REGISTRO=aprovacao`, conecte uma vez, aprove no portal e
-conecte de novo. Se o bot pedir `client_id`, cadastre o cliente com a URI de retorno que ele usar. Se o bot não suportar OAuth,
+conecte de novo. Se o agente pedir `client_id`, cadastre o cliente com a URI de retorno que ele usar. Se o agente não suportar OAuth,
 use o modo legado `FOTON_TOKENS` no `.env` (token fixo, acesso definido ali).
 
 ## Conexões e auditoria
@@ -92,11 +92,11 @@ foton auditoria
 
 No portal, cada pessoa vê e revoga as próprias conexões; o admin vê todas.
 
-## v0.5: MCP só para bots cadastrados
+## v0.5: MCP só para agentes cadastrados
 
-Com `FOTON_MCP_ACESSO=bots` (padrão desde a v0.5), um token OAuth só vale em `/mcp` se o aplicativo
-(`client_id`) estiver vinculado a um bot ativo no portal (aba Bots, Editar cadastro, campo
-"Aplicativo OAuth vinculado", só admin). O bot então lê o que a pessoa que autorizou lê, limitado
-aos nós do cadastro. A alternativa sem OAuth é a URL do bot. Ver
-[Catálogo de bots](cofre-tecnico/catalogo-de-bots.md).
+Com `FOTON_MCP_ACESSO=agentes` (padrão desde a v0.5), um token OAuth só vale em `/mcp` se o aplicativo
+(`client_id`) estiver vinculado a um agente ativo no portal (aba Agentes, Editar cadastro, campo
+"Aplicativo OAuth vinculado", só admin). O agente então lê o que a pessoa que autorizou lê, limitado
+aos nós do cadastro. A alternativa sem OAuth é a URL do agente. Ver
+[Catálogo de agentes](cofre-tecnico/catalogo-de-agentes.md).
 

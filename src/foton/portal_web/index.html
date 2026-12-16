@@ -69,7 +69,7 @@
 <section class="view" id="v-cofres">
  <div class="shell">
   <div class="l">
-   <div class="row" style="justify-content:space-between"><div class="brand"><svg width="44" height="44"><use href="#logo"/></svg><div><b>Fóton</b><small>SMARTSUN ENERGIA</small></div></div><div class="row"><a class="btn sm" href="#bots" data-perm="bots_ver">Agentes</a><a class="btn sm" href="#usuarios" data-perm="usuarios aplicativos auditoria">Usuários e acessos</a><a class="btn sm" href="#conexoes" data-perm="conexoes">Minhas conexões</a><button class="btn sm sair">Sair</button></div></div>
+   <div class="row" style="justify-content:space-between"><div class="brand"><svg width="44" height="44"><use href="#logo"/></svg><div><b>Fóton</b><small>SMARTSUN ENERGIA</small></div></div><div class="row"><a class="btn sm" href="#agentes" data-perm="agentes_ver">Agentes</a><a class="btn sm" href="#usuarios" data-perm="usuarios aplicativos auditoria">Usuários e acessos</a><a class="btn sm" href="#conexoes" data-perm="conexoes">Minhas conexões</a><button class="btn sm sair">Sair</button></div></div>
    <span class="kick">Seu espaço de conhecimento</span>
    <h1>Qual cofre você quer explorar?</h1>
    <p class="lead">Cada cofre tem sua própria biblioteca, seu grafo e suas skills.</p>
@@ -85,7 +85,7 @@
  <aside>
   <div class="hd"><div class="brand"><svg width="38" height="38"><use href="#logo"/></svg><div><b>Fóton</b><small>SmartSun · Conhecimento conectado</small></div></div></div>
   <div class="tabs" role="tablist">
-   <button role="tab" data-t="mapa" data-perm="mapa">Mapa</button><button role="tab" data-t="skills" data-perm="documentacao">Skills</button><button role="tab" data-t="docs" data-perm="documentacao">Docs</button><button role="tab" data-t="bots" data-perm="bots_ver">Agentes</button>
+   <button role="tab" data-t="mapa" data-perm="mapa">Mapa</button><button role="tab" data-t="skills" data-perm="documentacao">Skills</button><button role="tab" data-t="docs" data-perm="documentacao">Docs</button><button role="tab" data-t="agentes" data-perm="agentes_ver">Agentes</button>
   </div>
   <div class="srch">
    <div class="inp"><svg class="ico"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Filtrar a biblioteca…" aria-label="Filtrar biblioteca"><kbd>/</kbd></div>
@@ -101,7 +101,7 @@
    <div class="t"><h1 id="ttl">Administrativo</h1><p id="sttl"></p></div>
    <select class="btn" id="selcofre" aria-label="Cofre"></select>
       <div class="menu"><button class="btn" id="cfg" aria-haspopup="true" aria-expanded="false"><svg class="ico"><use href="#i-user"/></svg>Conta ▾</button>
-    <div class="menu-lista card" id="cfgmenu" hidden><a href="#bots" data-perm="bots_ver">Agentes</a><a href="#conexoes" data-perm="conexoes">Minhas conexões</a><a href="#usuarios" data-perm="usuarios aplicativos auditoria">Usuários e acessos</a><a href="#revisao" data-perm="revisao">Revisão de propostas</a></div></div>
+    <div class="menu-lista card" id="cfgmenu" hidden><a href="#agentes" data-perm="agentes_ver">Agentes</a><a href="#conexoes" data-perm="conexoes">Minhas conexões</a><a href="#usuarios" data-perm="usuarios aplicativos auditoria">Usuários e acessos</a><a href="#revisao" data-perm="revisao">Revisão de propostas</a></div></div>
    <button class="btn" id="sobre">Conheça o projeto <svg class="ico"><use href="#i-out"/></svg></button>
    <button class="btn sair">Sair</button>
   </header>
@@ -195,10 +195,10 @@
    </div>
   </div></section>
 
-  <!-- BOTS -->
-  <section class="pane" id="p-bots"><div class="wrap" id="bwrap">
+  <!-- AGENTES -->
+  <section class="pane" id="p-agentes"><div class="wrap" id="bwrap">
    <div id="blista-v">
-    <div class="row" style="justify-content:space-between"><div><span class="kick">Catálogo de agentes</span><h2 style="font-size:28px;margin:6px 0 4px">Agentes do Fóton</h2><p class="muted">Cadastre o agente, escolha o que ele consome do Fóton e entregue a URL ao OpenBot ou ao GrokBot. Só agentes cadastrados aqui usam o MCP. Mudanças nas instruções passam por aprovação.</p></div><button class="btn pri" id="bnovo" data-perm="bots_criar">Novo agente</button></div>
+    <div class="row" style="justify-content:space-between"><div><span class="kick">Catálogo de agentes</span><h2 style="font-size:28px;margin:6px 0 4px">Agentes do Fóton</h2><p class="muted">Cadastre o agente, escolha o que ele consome do Fóton e entregue a URL ao OpenBot ou ao GrokBot. Só agentes cadastrados aqui usam o MCP. Mudanças nas instruções passam por aprovação.</p></div><button class="btn pri" id="bnovo" data-perm="agentes_criar">Novo agente</button></div>
     <div class="card warn" style="margin:14px 0"><span>◆</span><span><b>Regra de ouro:</b> toda a memória do agente vem do Fóton. O agente não guarda instruções locais: quando alguém pede, ele alerta e orienta a subir a informação aqui (para administradores, ele pergunta se já quer enviar). O Fóton instrui o agente, mas não consegue impedir à força que o cliente grave memória local: desligue a memória do cliente ao instalar.</span></div>
     <div class="card" style="overflow:auto"><table class="stack"><thead><tr><th>Agente</th><th>Cliente</th><th>Consome</th><th>Versão</th><th>Situação</th><th>Último contato</th><th></th></tr></thead><tbody id="blista"></tbody></table></div>
     <h3 style="font-size:17px;margin-top:18px">Propostas aguardando aprovação</h3>

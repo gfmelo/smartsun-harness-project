@@ -9,12 +9,12 @@ const lembrar = k => { try { return localStorage.getItem(k); } catch (e) { retur
 
 const CORES = ['#3FD0C9', '#FF8A3D', '#7AA7FF', '#F27BA8', '#9BE15D', '#B79CFF', '#FFD166'];
 const CINZA = '#98A2B3';
-const TT = {mapa: [null, 'Seu grafo. Sua biblioteca. Um cofre por vez.'], skills: ['Skills', 'Seu cofre no seu agente.'], docs: ['Documentação', 'Conecte seu agente ao Fóton.'], conexoes: ['Conexões', 'Os agentes que você autorizou.'], usuarios: ['Usuários', 'Quem acessa o quê.'], revisao: ['Revisão', 'Propostas dos agentes aguardando uma pessoa.'], bots: ['Agentes', 'Cadastro, URL e governança dos agentes.']};
+const TT = {mapa: [null, 'Seu grafo. Sua biblioteca. Um cofre por vez.'], skills: ['Skills', 'Seu cofre no seu agente.'], docs: ['Documentação', 'Conecte seu agente ao Fóton.'], conexoes: ['Conexões', 'Os agentes que você autorizou.'], usuarios: ['Usuários', 'Quem acessa o quê.'], revisao: ['Revisão', 'Propostas dos agentes aguardando uma pessoa.'], agentes: ['Agentes', 'Cadastro, URL e governança dos agentes.']};
 
 let eu = null, cofre = null, mapa = null;
 // Permissões do cadastro da pessoa (v0.9). O servidor confere de novo em cada rota: isto só esconde o que ela não usa.
 const pode = (...ps) => !!eu && (eu.papel === 'admin' || ps.some(p => (eu.permissoes || []).includes(p)));
-const PERM_TELA = {mapa: ['mapa'], skills: ['documentacao'], docs: ['documentacao'], conexoes: ['conexoes'], bots: ['bots_ver'], revisao: ['revisao'], usuarios: ['usuarios', 'aplicativos', 'auditoria']};
+const PERM_TELA = {mapa: ['mapa'], skills: ['documentacao'], docs: ['documentacao'], conexoes: ['conexoes'], agentes: ['agentes_ver'], revisao: ['revisao'], usuarios: ['usuarios', 'aplicativos', 'auditoria']};
 
 /* ---------------- API ---------------- */
 class NaoAutenticado extends Error {}
@@ -105,7 +105,7 @@ async function route() {
   if (h === 'conexoes') carregarConexoes();
   if (h === 'usuarios') carregarAdmin();
   if (h === 'revisao') carregarRevisao();
-  if (h === 'bots') carregarBots();
+  if (h === 'agentes') carregarAgentes();
   if (h === 'mapa') requestAnimationFrame(() => { size(); if (!fitted) { fit(); fitted = 1; } acordar(); });
   window.scrollTo(0, 0);
 }
@@ -564,10 +564,10 @@ async function carregarAplicativos() {
       try { await api('/admin/clientes/' + encodeURIComponent(b.dataset.cdes) + '/desativar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}); toast('Aplicativo desativado'); carregarAdmin(); } catch (e) { toast(e.message); }
     });
 }
-const ACOES = {'documento.aprovar': 'Aprovou documento proposto', 'documento.rejeitar': 'Rejeitou documento proposto', 'mcp.recusado': 'MCP recusou um acesso', 'bot.criar': 'Cadastrou agente', 'bot.editar': 'Alterou agente', 'bot.url.trocar': 'Gerou URL nova de agente', 'bot.url.revogar': 'Revogou URL de agente', 'bot.versao.publicar': 'Publicou versão de agente', 'bot.reverter': 'Reverteu agente', 'bot.proposta': 'Proposta de agente', 'bot.proposta.aprovar': 'Aprovou proposta de agente', 'bot.proposta.rejeitar': 'Rejeitou proposta de agente', 'bot.memoria_local': 'Pediram memória local ao agente', 'bot.estado.erro': 'Agente falhou ao atualizar', 'bot.estado.modificado': 'Agente com arquivos alterados localmente', 'usuario.criar': 'Criou usuário', 'usuario.editar': 'Alterou usuário', 'cliente.salvar': 'Salvou aplicativo', 'cliente.desativar': 'Desativou aplicativo', 'cliente.aprovar': 'Aprovou aplicativo', 'cliente.registrar': 'Aplicativo se registrou', 'conexao.revogar': 'Revogou conexão', 'oauth.autorizar': 'Autorizou agente', 'oauth.negar': 'Negou agente'};
+const ACOES = {'documento.aprovar': 'Aprovou documento proposto', 'documento.rejeitar': 'Rejeitou documento proposto', 'mcp.recusado': 'MCP recusou um acesso', 'agente.criar': 'Cadastrou agente', 'agente.editar': 'Alterou agente', 'agente.url.trocar': 'Gerou URL nova de agente', 'agente.url.revogar': 'Revogou URL de agente', 'agente.versao.publicar': 'Publicou versão de agente', 'agente.reverter': 'Reverteu agente', 'agente.proposta': 'Proposta de agente', 'agente.proposta.aprovar': 'Aprovou proposta de agente', 'agente.proposta.rejeitar': 'Rejeitou proposta de agente', 'agente.memoria_local': 'Pediram memória local ao agente', 'agente.estado.erro': 'Agente falhou ao atualizar', 'agente.estado.modificado': 'Agente com arquivos alterados localmente', 'usuario.criar': 'Criou usuário', 'usuario.editar': 'Alterou usuário', 'cliente.salvar': 'Salvou aplicativo', 'cliente.desativar': 'Desativou aplicativo', 'cliente.aprovar': 'Aprovou aplicativo', 'cliente.registrar': 'Aplicativo se registrou', 'conexao.revogar': 'Revogou conexão', 'oauth.autorizar': 'Autorizou agente', 'oauth.negar': 'Negou agente'};
 $('#audet').addEventListener('toggle', async e => {
   if (!e.target.open) return;
-  try { const r = await api('/admin/auditoria'); $('#aulista').innerHTML = r.map(a => `<tr><td>${quando(a.quando || a.criado_em || a.em)}</td><td>${esc(a.ator)}</td><td>${esc(ACOES[a.acao] || a.acao)}</td><td>${esc(a.alvo || '')}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nada registrado.</td></tr>'; }
+  try { const r = await api('/admin/auditoria'); $('#aulista').innerHTML = r.map(a => `<tr><td>${quando(a.quando || a.criado_em || a.em)}</td><td>${esc(a.ator)}</td><td>${esc(ACOES[a.acao] || ACOES[a.acao.replace(/^bot\./, 'agente.')] || a.acao)}</td><td>${esc(a.alvo || '')}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nada registrado.</td></tr>'; }
   catch (err) { $('#aulista').innerHTML = `<tr><td colspan="4" class="erro">${esc(err.message)}</td></tr>`; }
 });
 
@@ -649,9 +649,9 @@ function formCliente(c) {
 $('#clinovo').onclick = () => formCliente(null);
 
 /* ---------------- agentes (catálogo, v0.5) ---------------- */
-let nosArvore = null, botAtual = null;
+let nosArvore = null, agenteAtual = null;
 const CLIENTES = {openbot: 'OpenBot', grokbot: 'GrokBot', outro: 'Outro cliente'};
-const SIT_BOT = {ativo: '<span class="st-ok">Ativo</span>', pausado: '<span class="tag am">Pausado</span>', arquivado: '<span class="st-off">Arquivado</span>', aguardando: '<span class="tag am">Aguardando aprovação</span>'};
+const SIT_AGENTE = {ativo: '<span class="st-ok">Ativo</span>', pausado: '<span class="tag am">Pausado</span>', arquivado: '<span class="st-off">Arquivado</span>', aguardando: '<span class="tag am">Aguardando aprovação</span>'};
 const json = (corpo, metodo = 'POST') => ({method: metodo, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(corpo)});
 async function pegarNos() { if (!nosArvore) nosArvore = await api('/nos'); return nosArvore; }
 function nomeNo(n) {
@@ -661,12 +661,12 @@ function nomeNo(n) {
 }
 const chipsNos = lista => (lista || []).length ? `<div class="chips">${lista.map(n => `<span class="tag">${esc(nomeNo(n))}</span>`).join('')}</div>` : '<span class="muted">Nada</span>';
 
-async function carregarBots() {
-  $('#blista-v').hidden = false; $('#bdet-v').hidden = true; botAtual = null;
+async function carregarAgentes() {
+  $('#blista-v').hidden = false; $('#bdet-v').hidden = true; agenteAtual = null;
   try {
-    const [bots, props] = await Promise.all([api('/bots'), api('/propostas?situacao=pendente'), pegarNos()]);
-    $('#blista').innerHTML = bots.length ? bots.map(b => `<tr><td><b>${esc(b.nome)}</b>${b.tipo === 'admin' ? ' <span class="tag am">admin</span>' : ''}<br><span class="note">${esc(b.descricao || b.chave)}${pode('bots_aprovar') && b.dono !== eu.email ? ' · ' + esc(b.dono) : ''}</span></td><td>${esc(CLIENTES[b.cliente] || b.cliente)}</td><td>${chipsNos(b.consumo)}</td><td>v${b.versao}${b.propostas_pendentes ? `<br><span class="tag am">${b.propostas_pendentes} proposta(s)</span>` : ''}</td><td>${SIT_BOT[b.situacao] || esc(b.situacao)}${b.url_ativa ? '' : '<br><span class="st-off">sem URL</span>'}${b.ultima_situacao && b.ultima_situacao !== 'ok' ? `<br><span class="st-venc">${esc(b.ultima_situacao)}</span>` : ''}</td><td>${quando(b.ultimo_acesso)}</td><td><button class="btn sm" data-bab="${b.id}">Abrir</button></td></tr>`).join('') : '<tr><td colspan="7" class="muted">Nenhum agente cadastrado ainda. Clique em Novo agente.</td></tr>';
-    $$('#blista [data-bab]').forEach(x => x.onclick = () => abrirBot(+x.dataset.bab));
+    const [agentes, props] = await Promise.all([api('/agentes'), api('/propostas?situacao=pendente'), pegarNos()]);
+    $('#blista').innerHTML = agentes.length ? agentes.map(b => `<tr><td><b>${esc(b.nome)}</b>${b.tipo === 'admin' ? ' <span class="tag am">admin</span>' : ''}<br><span class="note">${esc(b.descricao || b.chave)}${pode('agentes_aprovar') && b.dono !== eu.email ? ' · ' + esc(b.dono) : ''}</span></td><td>${esc(CLIENTES[b.cliente] || b.cliente)}</td><td>${chipsNos(b.consumo)}</td><td>v${b.versao}${b.propostas_pendentes ? `<br><span class="tag am">${b.propostas_pendentes} proposta(s)</span>` : ''}</td><td>${SIT_AGENTE[b.situacao] || esc(b.situacao)}${b.url_ativa ? '' : '<br><span class="st-off">sem URL</span>'}${b.ultima_situacao && b.ultima_situacao !== 'ok' ? `<br><span class="st-venc">${esc(b.ultima_situacao)}</span>` : ''}</td><td>${quando(b.ultimo_acesso)}</td><td><button class="btn sm" data-bab="${b.id}">Abrir</button></td></tr>`).join('') : '<tr><td colspan="7" class="muted">Nenhum agente cadastrado ainda. Clique em Novo agente.</td></tr>';
+    $$('#blista [data-bab]').forEach(x => x.onclick = () => abrirAgente(+x.dataset.bab));
     tabelaPropostas($('#bprops'), props, true);
     const sk = await api('/skills-padrao');
     $('#bskills').innerHTML = sk.map(x => `<tr><td><b>${esc(x.nome)}</b></td><td>${esc(x.descricao)}</td><td>${x.editada ? '<span class="tag am">Ajustado pelo admin</span>' : '<span class="note">Texto padrão do Fóton</span>'}</td><td><div class="row"><button class="btn sm" data-skver="${esc(x.nome)}">${pode('skills_padrao') ? 'Ver e ajustar' : 'Ver'}</button></div></td></tr>`).join('');
@@ -676,14 +676,14 @@ async function carregarBots() {
 function formSkillPadrao(x) {
   const adm = pode('skills_padrao');
   modal('Skill padrão: ' + x.nome, `<form class="uform" id="fsk" novalidate>
-    <p class="note">Todo agente recebe esta skill no manifesto, no pacote e em <code>meu_bot</code>, e a segue quando alguém pede para criar um agente. ${adm ? 'Ao salvar, todos os agentes recebem o texto novo na próxima consulta.' : 'Só um administrador ajusta o texto.'}</p>
+    <p class="note">Todo agente recebe esta skill no manifesto, no pacote e em <code>meu_agente</code>, e a segue quando alguém pede para criar um agente. ${adm ? 'Ao salvar, todos os agentes recebem o texto novo na próxima consulta.' : 'Só um administrador ajusta o texto.'}</p>
     <label class="fld" style="max-width:none">Texto<textarea id="fskc" rows="22" ${adm ? '' : 'readonly'}>${esc(x.conteudo)}</textarea></label>
     <p class="erro" id="fskerr" role="alert"></p>
     <div class="row">${adm ? '<button class="btn pri" type="submit">Salvar</button>' + (x.editada ? '<button class="btn" type="button" id="fskrest">Restaurar texto padrão</button>' : '') : ''}<button class="btn" type="button" id="fskx">Fechar</button></div>
   </form>`);
   $('#fskx').onclick = () => dlg.close();
-  $('#fsk').onsubmit = async e => { e.preventDefault(); if (!adm) return; try { await api('/skills-padrao/' + encodeURIComponent(x.nome), json({conteudo: $('#fskc').value}, 'PUT')); dlg.close(); toast('Skill salva'); carregarBots(); } catch (err) { $('#fskerr').textContent = err.message; } };
-  if ($('#fskrest')) $('#fskrest').onclick = async () => { if (!await confirmar('Restaurar', 'Volta ao texto padrão do Fóton.', 'Restaurar')) return; try { await api('/skills-padrao/' + encodeURIComponent(x.nome), {method: 'DELETE'}); dlg.close(); toast('Texto padrão restaurado'); carregarBots(); } catch (err) { toast(err.message); } };
+  $('#fsk').onsubmit = async e => { e.preventDefault(); if (!adm) return; try { await api('/skills-padrao/' + encodeURIComponent(x.nome), json({conteudo: $('#fskc').value}, 'PUT')); dlg.close(); toast('Skill salva'); carregarAgentes(); } catch (err) { $('#fskerr').textContent = err.message; } };
+  if ($('#fskrest')) $('#fskrest').onclick = async () => { if (!await confirmar('Restaurar', 'Volta ao texto padrão do Fóton.', 'Restaurar')) return; try { await api('/skills-padrao/' + encodeURIComponent(x.nome), {method: 'DELETE'}); dlg.close(); toast('Texto padrão restaurado'); carregarAgentes(); } catch (err) { toast(err.message); } };
 }
 const ORIGEM_DOC = {rotina: 'Rotina nova', aprendizado: 'Aprendizado'};
 async function carregarRevisao() {
@@ -706,26 +706,26 @@ async function revisarDocumento(d) {
   $('#rvapr').onclick = () => decidir(true);
   $('#rvrej').onclick = () => decidir(false);
 }
-function tabelaPropostas(alvo, props, comBot) {
-  const col = comBot ? 5 : 4;
-  alvo.innerHTML = props.length ? props.map(p => `<tr>${comBot ? `<td><b>${esc(p.bot_nome)}</b></td>` : ''}<td><b>${esc(p.titulo)}</b><br><span class="note">${p.definicao ? 'Com definição nova' : 'Só texto'} · sobre a v${p.base_versao}</span>${comBot ? '' : `<br>${p.situacao === 'pendente' ? '<span class="tag am">Pendente</span>' : p.situacao === 'aprovada' ? `<span class="st-ok">Aprovada${p.versao_criada ? ' (v' + p.versao_criada + ')' : ''}</span>` : '<span class="st-off">Rejeitada</span>'}${p.decidido_por ? ` <span class="note">por ${esc(p.decidido_por)}</span>` : ''}`}</td><td>${esc(p.autor)}</td><td>${quando(p.criado_em)}</td><td><div class="row"><button class="btn sm" data-pver="${p.id}">Ver</button>${pode('bots_aprovar') && p.situacao === 'pendente' ? `<button class="btn sm pri" data-papr="${p.id}">Aprovar</button><button class="btn sm" data-prej="${p.id}">Rejeitar</button>` : ''}</div></td></tr>`).join('') : `<tr><td colspan="${col}" class="muted">Nenhuma proposta.</td></tr>`;
+function tabelaPropostas(alvo, props, comAgente) {
+  const col = comAgente ? 5 : 4;
+  alvo.innerHTML = props.length ? props.map(p => `<tr>${comAgente ? `<td><b>${esc(p.agente_nome)}</b></td>` : ''}<td><b>${esc(p.titulo)}</b><br><span class="note">${p.definicao ? 'Com definição nova' : 'Só texto'} · sobre a v${p.base_versao}</span>${comAgente ? '' : `<br>${p.situacao === 'pendente' ? '<span class="tag am">Pendente</span>' : p.situacao === 'aprovada' ? `<span class="st-ok">Aprovada${p.versao_criada ? ' (v' + p.versao_criada + ')' : ''}</span>` : '<span class="st-off">Rejeitada</span>'}${p.decidido_por ? ` <span class="note">por ${esc(p.decidido_por)}</span>` : ''}`}</td><td>${esc(p.autor)}</td><td>${quando(p.criado_em)}</td><td><div class="row"><button class="btn sm" data-pver="${p.id}">Ver</button>${pode('agentes_aprovar') && p.situacao === 'pendente' ? `<button class="btn sm pri" data-papr="${p.id}">Aprovar</button><button class="btn sm" data-prej="${p.id}">Rejeitar</button>` : ''}</div></td></tr>`).join('') : `<tr><td colspan="${col}" class="muted">Nenhuma proposta.</td></tr>`;
   const achar = id => props.find(p => p.id === +id);
   alvo.querySelectorAll('[data-pver]').forEach(b => b.onclick = () => { const p = achar(b.dataset.pver); modal('Proposta: ' + p.titulo, `<p class="muted" style="margin-bottom:10px">${esc(p.descricao || '(sem descrição)')}</p>${p.definicao ? `<pre>${esc(JSON.stringify(p.definicao, null, 2))}</pre>` : ''}`); });
   alvo.querySelectorAll('[data-papr],[data-prej]').forEach(b => b.onclick = async () => {
     const aprovar = !!b.dataset.papr, p = achar(b.dataset.papr || b.dataset.prej);
     if (!await confirmar(aprovar ? 'Aprovar proposta' : 'Rejeitar proposta', aprovar ? (p.definicao ? 'Publica uma versão nova do agente. As instalações recebem na próxima consulta diária.' : 'Marca a proposta como aceita. Ela não traz definição: edite o agente para aplicar.') : 'A proposta fica registrada como rejeitada.', aprovar ? 'Aprovar' : 'Rejeitar')) return;
-    try { const r = await api(`/propostas/${p.id}/decidir`, json({aprovar})); toast(aprovar ? (r.versao ? 'Publicada a versão ' + r.versao : 'Proposta aceita') : 'Proposta rejeitada'); botAtual ? abrirBot(botAtual.id) : carregarBots(); } catch (e) { toast(e.message); }
+    try { const r = await api(`/propostas/${p.id}/decidir`, json({aprovar})); toast(aprovar ? (r.versao ? 'Publicada a versão ' + r.versao : 'Proposta aceita') : 'Proposta rejeitada'); agenteAtual ? abrirAgente(agenteAtual.id) : carregarAgentes(); } catch (e) { toast(e.message); }
   });
 }
 
-async function abrirBot(id) {
+async function abrirAgente(id) {
   try {
     await pegarNos();
-    const b = botAtual = await api('/bots/' + id);
+    const b = agenteAtual = await api('/agentes/' + id);
     $('#blista-v').hidden = true; const v = $('#bdet-v'); v.hidden = false;
-    const adm = pode('bots_aprovar'), aprovaCadastro = adm && pode('bots_criar');
-    const edita = pode('bots_editar') && (eu.papel === 'admin' || b.dono === eu.email);
-    v.innerHTML = `<div class="row" style="justify-content:space-between;align-items:flex-start"><div><button class="btn sm" id="bvolta">← Todos os agentes</button><h2 style="font-size:28px;margin:10px 0 4px">${esc(b.nome)} ${b.tipo === 'admin' ? '<span class="tag am">admin</span>' : ''}</h2><p class="muted">${esc(b.descricao || '')}</p><p class="note">${esc(CLIENTES[b.cliente] || b.cliente)} · versão ${b.versao} · ${SIT_BOT[b.situacao] || esc(b.situacao)} · dono ${esc(b.dono_nome)}</p></div>
+    const adm = pode('agentes_aprovar'), aprovaCadastro = adm && pode('agentes_criar');
+    const edita = pode('agentes_editar') && (eu.papel === 'admin' || b.dono === eu.email);
+    v.innerHTML = `<div class="row" style="justify-content:space-between;align-items:flex-start"><div><button class="btn sm" id="bvolta">← Todos os agentes</button><h2 style="font-size:28px;margin:10px 0 4px">${esc(b.nome)} ${b.tipo === 'admin' ? '<span class="tag am">admin</span>' : ''}</h2><p class="muted">${esc(b.descricao || '')}</p><p class="note">${esc(CLIENTES[b.cliente] || b.cliente)} · versão ${b.versao} · ${SIT_AGENTE[b.situacao] || esc(b.situacao)} · dono ${esc(b.dono_nome)}</p></div>
       <div class="row" style="flex-wrap:wrap;justify-content:flex-end">${edita ? '<button class="btn" id="bedc">Editar cadastro</button><button class="btn" id="bedd">Editar instruções</button>' : ''}<button class="btn" id="bprev">Ver pacote</button>${edita ? `<button class="btn" id="burl">${b.url_ativa ? 'Gerar URL nova' : 'Gerar URL'}</button>${b.url_ativa ? '<button class="btn" id="brev">Revogar URL</button>' : ''}<button class="btn" id="bpausa">${b.situacao === 'ativo' ? 'Pausar' : 'Ativar'}</button>${b.situacao !== 'arquivado' ? '<button class="btn" id="barq">Arquivar</button>' : ''}` : ''}</div></div>
      <div class="two" style="margin-top:14px">
       <div class="card" style="padding:16px"><h3 style="font-size:16px;margin-bottom:8px">URL do agente</h3>${b.url_ativa ? `<p class="note">Ativa desde ${quando(b.token_criado_em)} (começa com <code>${esc(b.token_prefixo)}…</code>). A URL completa só aparece quando é gerada. Perdeu? Gere uma nova: a anterior para na hora.</p>` : '<p class="st-off">Sem URL: o agente não consegue se conectar.</p>'}<p class="note" style="margin-top:8px">Último contato: ${quando(b.ultimo_acesso)}${b.ultima_situacao ? ` · informou <b>${esc(b.ultima_situacao)}</b>${b.ultima_mensagem ? ': ' + esc(b.ultima_mensagem) : ''}` : ''}</p></div>
@@ -733,7 +733,7 @@ async function abrirBot(id) {
      </div>
      ${b.situacao === 'aguardando' ? `<div class="card warn"><span>◆</span><span><b>Cadastrado por um agente, aguardando aprovação.</b> Ele ainda não tem URL nem acesso ao conhecimento. ${aprovaCadastro ? 'Confira as instruções e credenciais abaixo, escolha o que ele consome em Editar cadastro e aprove.' : 'Um administrador precisa aprovar.'}</span>${aprovaCadastro ? '<span class="row" style="flex-wrap:wrap;flex:0 0 auto"><button class="btn pri" id="bapro">Aprovar e gerar URL</button><button class="btn" id="brecu">Recusar</button></span>' : ''}</div>` : ''}
      <div class="card warn"><span>◆</span><span>${esc(b.regra_de_ouro)}</span></div>
-     <div class="card" style="padding:16px"><h3 style="font-size:16px;margin-bottom:8px">Como conectar ao ${esc(CLIENTES[b.cliente] || 'cliente')}</h3><p class="note">${esc(b.como_conectar.resumo)}</p>${[['Caminho 1: URL do agente', b.como_conectar.caminho_1_url_do_bot], ['Caminho 2: login da pessoa', b.como_conectar.caminho_2_login_da_pessoa]].map(([t, c]) => `<h4 style="margin-top:10px">${t}</h4><p class="note">${esc(c.quando_usar)}</p>${c.aviso ? `<p class="note"><b>${esc(c.aviso)}</b></p>` : ''}<ol style="margin:6px 0 0 18px" class="note">${c.passos.map(x => `<li>${esc(x)}</li>`).join('')}</ol>`).join('')}<h4 style="margin-top:10px">Depois de conectar</h4><ul class="note" style="margin-left:18px">${b.como_conectar.depois_de_conectar.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p class="note" style="margin-top:8px">${esc(b.como_conectar.sem_mcp)}</p><h4 style="margin-top:10px">Skill padrão para criar agentes</h4><p class="note">Todo agente recebe a skill <code>criar-bot</code> (entrevista de perguntas, uma por vez, antes de submeter um agente novo). <button class="btn sm" id="bskp" type="button">Ver${adm ? ' e ajustar' : ''}</button></p><h4 style="margin-top:10px">Permissões mínimas recomendadas</h4><ul class="note" style="margin-left:18px">${b.permissoes_recomendadas.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p class="note" style="margin-top:8px"><b>A URL é uma credencial.</b> Não cole em chats nem documentos. Se vazar, use <b>Gerar URL nova</b> (a antiga para na hora) ou <b>Revogar URL</b>.</p></div>
+     <div class="card" style="padding:16px"><h3 style="font-size:16px;margin-bottom:8px">Como conectar ao ${esc(CLIENTES[b.cliente] || 'cliente')}</h3><p class="note">${esc(b.como_conectar.resumo)}</p>${[['Caminho 1: URL do agente', b.como_conectar.caminho_1_url_do_agente], ['Caminho 2: login da pessoa', b.como_conectar.caminho_2_login_da_pessoa]].map(([t, c]) => `<h4 style="margin-top:10px">${t}</h4><p class="note">${esc(c.quando_usar)}</p>${c.aviso ? `<p class="note"><b>${esc(c.aviso)}</b></p>` : ''}<ol style="margin:6px 0 0 18px" class="note">${c.passos.map(x => `<li>${esc(x)}</li>`).join('')}</ol>`).join('')}<h4 style="margin-top:10px">Depois de conectar</h4><ul class="note" style="margin-left:18px">${b.como_conectar.depois_de_conectar.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p class="note" style="margin-top:8px">${esc(b.como_conectar.sem_mcp)}</p><h4 style="margin-top:10px">Skill padrão para criar agentes</h4><p class="note">Todo agente recebe a skill <code>criar-agente</code> (entrevista de perguntas, uma por vez, antes de submeter um agente novo). <button class="btn sm" id="bskp" type="button">Ver${adm ? ' e ajustar' : ''}</button></p><h4 style="margin-top:10px">Permissões mínimas recomendadas</h4><ul class="note" style="margin-left:18px">${b.permissoes_recomendadas.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p class="note" style="margin-top:8px"><b>A URL é uma credencial.</b> Não cole em chats nem documentos. Se vazar, use <b>Gerar URL nova</b> (a antiga para na hora) ou <b>Revogar URL</b>.</p></div>
      <div class="card" style="padding:16px"><h3 style="font-size:16px;margin-bottom:8px">Instruções publicadas (v${b.versao})</h3><p style="white-space:pre-wrap">${esc(b.definicao.instrucoes || '(sem instruções)')}</p>${b.definicao.regras.length ? `<h4 style="margin-top:10px">Regras</h4><ul>${b.definicao.regras.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}${b.definicao.skills.length ? `<h4 style="margin-top:10px">Skills</h4><ul>${b.definicao.skills.map(s => `<li><b>${esc(s.nome)}</b>: ${esc(s.descricao)}</li>`).join('')}</ul>` : ''}${b.definicao.observacoes ? `<h4 style="margin-top:10px">Observações para o agente</h4><p style="white-space:pre-wrap">${esc(b.definicao.observacoes)}</p>` : ''}<h4 style="margin-top:10px">Credenciais necessárias</h4>${(b.definicao.credenciais || []).length ? `<ul>${b.definicao.credenciais.map(c => `<li><b>${esc(c.nome)}</b> (${c.obrigatoria === false ? 'opcional' : 'obrigatória'}; ${esc(TIPOS_CRED[c.tipo || 'login'])}${c.servico ? '; ' + esc(c.servico) : ''}; ${c.quantidade === 'variavel' ? 'quantidade variável' : 'quantidade ' + esc(c.quantidade || 1)}): ${esc(c.descricao)}${c.onde_obter ? ' Onde obter: ' + esc(c.onde_obter) + '.' : ''}${c.escopo_minimo ? ' Escopo mínimo: ' + esc(c.escopo_minimo) + '.' : ''}</li>`).join('')}</ul>` : '<p class="note">Nenhuma declarada.</p>'}<p class="note">O agente pede estes valores à pessoa antes de operar e os guarda só no cofre do cliente. O Fóton nunca os recebe.</p><p class="note" style="margin-top:8px">Autonomia: ${esc(b.definicao.autonomia)}</p></div>
      <h3 style="font-size:17px">Propostas de melhoria</h3>
      <div class="card" style="overflow:auto"><table class="stack"><thead><tr><th>Proposta</th><th>Autor</th><th>Quando</th><th></th></tr></thead><tbody id="bdprops"></tbody></table></div>
@@ -741,19 +741,19 @@ async function abrirBot(id) {
      <div class="card" style="overflow:auto"><table class="stack"><thead><tr><th>Versão</th><th>O que mudou</th><th>Autor</th><th>Quando</th><th></th></tr></thead><tbody>${b.versoes.map(x => `<tr><td>v${x.numero}${x.numero === b.versao ? ' <span class="st-ok">em uso</span>' : ''}</td><td>${esc(x.nota)} <span class="note">(${esc(x.origem)})</span></td><td>${esc(x.autor)}</td><td>${quando(x.criado_em)}</td><td><div class="row"><button class="btn sm" data-vver="${x.numero}">Ver</button>${adm && x.numero !== b.versao ? `<button class="btn sm" data-vrev="${x.numero}">Reverter para esta</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>
      <details class="card"><summary>Documentos que o agente consome hoje (${b.documentos.length})</summary><ul style="padding-top:10px">${b.documentos.map(d => `<li>${esc(d.titulo)} <span class="note">${esc([d.cofre, d.setor, d.atribuicao].filter(Boolean).join(' › '))}${d.status === 'pendente' ? ' · pendente' : ''}</span></li>`).join('') || '<li class="muted">Nenhum.</li>'}</ul></details>`;
     tabelaPropostas($('#bdprops'), b.propostas, false);
-    $('#bvolta').onclick = carregarBots;
+    $('#bvolta').onclick = carregarAgentes;
     $('#bskp').onclick = async () => { try { const sk = await api('/skills-padrao'); formSkillPadrao(sk[0]); } catch (e) { toast(e.message); } };
-    if ($('#bapro')) $('#bapro').onclick = async () => { try { const r = await api(`/bots/${b.id}/aprovar`, json({})); mostrarUrl(r.url, b); abrirBot(b.id); } catch (e) { toast(e.message); } };
-    if ($('#brecu')) $('#brecu').onclick = async () => { if (!await confirmar('Recusar agente', 'O cadastro é arquivado e nenhuma URL é gerada.', 'Recusar')) return; try { await api(`/bots/${b.id}/recusar`, json({})); abrirBot(b.id); } catch (e) { toast(e.message); } };
-    if ($('#bedc')) $('#bedc').onclick = () => formBot(b);
+    if ($('#bapro')) $('#bapro').onclick = async () => { try { const r = await api(`/agentes/${b.id}/aprovar`, json({})); mostrarUrl(r.url, b); abrirAgente(b.id); } catch (e) { toast(e.message); } };
+    if ($('#brecu')) $('#brecu').onclick = async () => { if (!await confirmar('Recusar agente', 'O cadastro é arquivado e nenhuma URL é gerada.', 'Recusar')) return; try { await api(`/agentes/${b.id}/recusar`, json({})); abrirAgente(b.id); } catch (e) { toast(e.message); } };
+    if ($('#bedc')) $('#bedc').onclick = () => formAgente(b);
     if ($('#bedd')) $('#bedd').onclick = () => formDefinicao(b);
-    $('#bprev').onclick = async () => { try { const p = await api(`/bots/${b.id}/previa`); modal('Pacote para ' + (CLIENTES[p.cliente] || p.cliente), `<p class="note" style="margin-bottom:10px">${p.formato_suposto ? 'Formato SUPOSTO: o formato real do cliente ainda não foi confirmado. ' : ''}${esc(p.memoria_local || '')}</p>${p.arquivos.map(a => `<h4>${esc(a.caminho)}</h4><pre>${esc(a.conteudo)}</pre>`).join('')}`); } catch (e) { toast(e.message); } };
-    if ($('#burl')) $('#burl').onclick = async () => { if (b.url_ativa && !await confirmar('Gerar URL nova', 'A URL atual para de funcionar na hora. Você vai precisar entregar a nova ao cliente do agente.', 'Gerar')) return; try { const r = await api(`/bots/${b.id}/url`, json({})); mostrarUrl(r.url, b); abrirBot(b.id); } catch (e) { toast(e.message); } };
-    if ($('#brev')) $('#brev').onclick = async () => { if (!await confirmar('Revogar URL', 'O agente perde o acesso ao Fóton na hora, inclusive ao MCP.', 'Revogar')) return; try { await api(`/bots/${b.id}/url`, {method: 'DELETE'}); toast('URL revogada'); abrirBot(b.id); } catch (e) { toast(e.message); } };
-    if ($('#bpausa')) $('#bpausa').onclick = async () => { try { await api('/bots/' + b.id, json({situacao: b.situacao === 'ativo' ? 'pausado' : 'ativo'}, 'PATCH')); abrirBot(b.id); } catch (e) { toast(e.message); } };
-    if ($('#barq')) $('#barq').onclick = async () => { if (!await confirmar('Arquivar agente', 'O agente para de funcionar e sai das listas de uso. O histórico fica guardado.', 'Arquivar')) return; try { await api('/bots/' + b.id, json({situacao: 'arquivado'}, 'PATCH')); abrirBot(b.id); } catch (e) { toast(e.message); } };
-    $$('#bdet-v [data-vver]').forEach(x => x.onclick = async () => { try { const ver = await api(`/bots/${b.id}/versoes/${x.dataset.vver}`); modal('Versão ' + ver.numero, `<pre>${esc(JSON.stringify(ver.definicao, null, 2))}</pre>`); } catch (e) { toast(e.message); } });
-    $$('#bdet-v [data-vrev]').forEach(x => x.onclick = async () => { if (!await confirmar('Reverter', `Cria uma versão nova com o conteúdo da v${x.dataset.vrev}. As instalações recebem na próxima consulta.`, 'Reverter')) return; try { const r = await api(`/bots/${b.id}/reverter`, json({para: +x.dataset.vrev})); toast('Publicada a versão ' + r.versao); abrirBot(b.id); } catch (e) { toast(e.message); } });
+    $('#bprev').onclick = async () => { try { const p = await api(`/agentes/${b.id}/previa`); modal('Pacote para ' + (CLIENTES[p.cliente] || p.cliente), `<p class="note" style="margin-bottom:10px">${p.formato_suposto ? 'Formato SUPOSTO: o formato real do cliente ainda não foi confirmado. ' : ''}${esc(p.memoria_local || '')}</p>${p.arquivos.map(a => `<h4>${esc(a.caminho)}</h4><pre>${esc(a.conteudo)}</pre>`).join('')}`); } catch (e) { toast(e.message); } };
+    if ($('#burl')) $('#burl').onclick = async () => { if (b.url_ativa && !await confirmar('Gerar URL nova', 'A URL atual para de funcionar na hora. Você vai precisar entregar a nova ao cliente do agente.', 'Gerar')) return; try { const r = await api(`/agentes/${b.id}/url`, json({})); mostrarUrl(r.url, b); abrirAgente(b.id); } catch (e) { toast(e.message); } };
+    if ($('#brev')) $('#brev').onclick = async () => { if (!await confirmar('Revogar URL', 'O agente perde o acesso ao Fóton na hora, inclusive ao MCP.', 'Revogar')) return; try { await api(`/agentes/${b.id}/url`, {method: 'DELETE'}); toast('URL revogada'); abrirAgente(b.id); } catch (e) { toast(e.message); } };
+    if ($('#bpausa')) $('#bpausa').onclick = async () => { try { await api('/agentes/' + b.id, json({situacao: b.situacao === 'ativo' ? 'pausado' : 'ativo'}, 'PATCH')); abrirAgente(b.id); } catch (e) { toast(e.message); } };
+    if ($('#barq')) $('#barq').onclick = async () => { if (!await confirmar('Arquivar agente', 'O agente para de funcionar e sai das listas de uso. O histórico fica guardado.', 'Arquivar')) return; try { await api('/agentes/' + b.id, json({situacao: 'arquivado'}, 'PATCH')); abrirAgente(b.id); } catch (e) { toast(e.message); } };
+    $$('#bdet-v [data-vver]').forEach(x => x.onclick = async () => { try { const ver = await api(`/agentes/${b.id}/versoes/${x.dataset.vver}`); modal('Versão ' + ver.numero, `<pre>${esc(JSON.stringify(ver.definicao, null, 2))}</pre>`); } catch (e) { toast(e.message); } });
+    $$('#bdet-v [data-vrev]').forEach(x => x.onclick = async () => { if (!await confirmar('Reverter', `Cria uma versão nova com o conteúdo da v${x.dataset.vrev}. As instalações recebem na próxima consulta.`, 'Reverter')) return; try { const r = await api(`/agentes/${b.id}/reverter`, json({para: +x.dataset.vrev})); toast('Publicada a versão ' + r.versao); abrirAgente(b.id); } catch (e) { toast(e.message); } });
     window.scrollTo(0, 0);
   } catch (e) { toast(e.message); }
 }
@@ -792,7 +792,7 @@ function opcoesGravacao(atual) {
   }));
   return ops.join('');
 }
-async function formBot(b) {
+async function formAgente(b) {
   await pegarNos();
   const novo = !b;
   let apps = [];
@@ -836,8 +836,8 @@ async function formBot(b) {
     if (corpo.nome.length < 3) { $('#fberr').textContent = 'Dê um nome ao agente (mín. 3 caracteres).'; return; }
     if (!corpo.consumo.length) { $('#fberr').textContent = 'Marque pelo menos um cofre, setor, atribuição ou documento.'; return; }
     try {
-      const r = await api(novo ? '/bots' : '/bots/' + b.id, json(corpo, novo ? 'POST' : 'PATCH'));
-      if (novo) { mostrarUrl(r.url, r); abrirBot(r.id); } else { dlg.close(); toast('Cadastro salvo'); abrirBot(b.id); }
+      const r = await api(novo ? '/agentes' : '/agentes/' + b.id, json(corpo, novo ? 'POST' : 'PATCH'));
+      if (novo) { mostrarUrl(r.url, r); abrirAgente(r.id); } else { dlg.close(); toast('Cadastro salvo'); abrirAgente(b.id); }
     } catch (err) { $('#fberr').textContent = err.message; }
   };
 }
@@ -869,7 +869,7 @@ function credLer() {
 }
 const REGRA_FIXA = `<div class="fld" style="max-width:none"><span style="font-size:13px;font-weight:600">Regra de ouro (fixa)</span><p class="note" style="border-left:3px solid var(--sol,#f5b800);padding-left:10px">Toda a memória e todas as instruções do agente vêm do Fóton: ele não grava memória local e orienta a subir no portal. Esta regra vai sempre primeiro e não é editável; as observações abaixo entram depois dela.</p></div>`;
 function formDefinicao(b) {
-  const d = b.definicao, adm = pode('bots_aprovar');
+  const d = b.definicao, adm = pode('agentes_aprovar');
   modal('Instruções de ' + b.nome, `<form class="uform" id="fd" novalidate>
     <p class="note">${adm ? 'Como administrador, salvar publica uma versão nova na hora.' : 'Salvar envia uma proposta: um administrador aprova antes de chegar ao agente.'} Nunca coloque senhas, tokens ou chaves: o Fóton recusa.</p>
     <label class="fld" style="max-width:none">Instruções<textarea id="fdi" rows="7">${esc(d.instrucoes)}</textarea></label>
@@ -889,11 +889,11 @@ function formDefinicao(b) {
     let skills;
     try { skills = JSON.parse($('#fds').value || '[]'); } catch (err) { $('#fderr').textContent = 'Skills: JSON inválido.'; return; }
     const definicao = {...d, instrucoes: $('#fdi').value, regras: $('#fdr').value.split('\n').map(s => s.trim()).filter(Boolean), autonomia: $('#fda').value, skills, credenciais: credLer(), observacoes: $('#fdo').value.trim()};
-    try { const r = await api(`/bots/${b.id}/definicao`, json({definicao, nota: $('#fdn').value.trim()})); dlg.close(); toast(r.publicada ? 'Publicada a versão ' + r.versao : 'Proposta enviada para aprovação'); abrirBot(b.id); }
+    try { const r = await api(`/agentes/${b.id}/definicao`, json({definicao, nota: $('#fdn').value.trim()})); dlg.close(); toast(r.publicada ? 'Publicada a versão ' + r.versao : 'Proposta enviada para aprovação'); abrirAgente(b.id); }
     catch (err) { $('#fderr').textContent = err.message; }
   };
 }
-$('#bnovo').onclick = () => formBot(null);
+$('#bnovo').onclick = () => formAgente(null);
 
 route();
 }

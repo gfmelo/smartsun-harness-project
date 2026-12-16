@@ -3,12 +3,12 @@
 **A base de conhecimento dos agentes da SmartSun.** Energia que pensa.
 
 Fóton é um servidor [MCP](https://modelcontextprotocol.io) com RAG: guarda as
-rotinas, processos e regras da SmartSun e deixa os bots (Grok Bot, Open Bot ou
+rotinas, processos e regras da SmartSun e deixa os agentes (Grok Bot, Open Bot ou
 qualquer cliente MCP) consultarem e registrarem novos aprendizados.
 
 ```
 Equipe ──rotinas──▶ conhecimento/ ──foton ingerir──▶ ┌──────────────┐
-                                                     │  Fóton (MCP) │ ◀──buscar── Bots
+                                                     │  Fóton (MCP) │ ◀──buscar── Agentes
                                                      │ SQLite+vetor │ ──gravar──▶
                                                      └──────────────┘
 ```
@@ -39,7 +39,7 @@ Por enquanto o cofre Administrativo tem só os setores **Financeiro** e
 confirmadas (13/dez); cada setor tem um `_LEIA-ME.md`
 em `conhecimento/` com essa lista.
 
-Cada bot só enxerga os cofres liberados no seu token.
+Cada agente só enxerga os cofres liberados no seu token.
 
 ## Ferramentas MCP
 
@@ -49,10 +49,10 @@ Cada bot só enxerga os cofres liberados no seu token.
 | `buscar_conhecimento(pergunta, cofre?, setor?, atribuicao?, limite?, incluir_pendentes?)` | Busca híbrida (significado + palavras) e devolve os trechos mais relevantes |
 | `ler_documento(documento_id)` | Texto completo de um documento |
 | `listar_documentos(cofre?, setor?, atribuicao?, origem?)` | O que existe na base |
-| `gravar_aprendizado(titulo, conteudo, setor, atribuicao?, cofre?, tags?, fonte?)` | O bot registra algo novo; entra como **pendente** |
+| `gravar_aprendizado(titulo, conteudo, setor, atribuicao?, cofre?, tags?, fonte?)` | O agente registra algo novo; entra como **pendente** |
 
 Ingerir documentos e aprovar/rejeitar aprendizados ficam **só na linha de
-comando**, fora do alcance dos bots.
+comando**, fora do alcance dos agentes.
 
 ## Como funciona
 
@@ -67,15 +67,15 @@ comando**, fora do alcance dos bots.
 - **Trechos:** os documentos são divididos pelos títulos (`#`, `##`), então cada
   trecho sabe em que seção da rotina está.
 - **Formatos aceitos:** `.md`, `.txt`, `.pdf` (com texto, não escaneado), `.docx`.
-- **Transporte:** Streamable HTTP em `/mcp`, com token por bot
+- **Transporte:** Streamable HTTP em `/mcp`, com token por agente
   (`Authorization: Bearer <token>`). Também roda em stdio para uso local.
-- **Login dos bots por OAuth:** o bot entra com o login de uma pessoa do portal e herda
+- **Login dos agentes por OAuth:** o agente entra com o login de uma pessoa do portal e herda
   o acesso dela (lê os cofres dela, grava só nas atribuições dela). Ver [docs/OAUTH.md](docs/OAUTH.md).
-- **Limites por bot:**
-  Cada bot tem até 120 requisições por minuto (responde 429 acima disso) e
+- **Limites por agente:**
+  Cada agente tem até 120 requisições por minuto (responde 429 acima disso) e
   até 50 aprendizados por dia. Configurável no `.env`.
-- **Concorrência:** testado com 15 bots simultâneos (300 chamadas, 0 erros,
-  95% abaixo de 150 ms) e 30 bots (95% abaixo de 240 ms), com embedder de
+- **Concorrência:** testado com 15 agentes simultâneos (300 chamadas, 0 erros,
+  95% abaixo de 150 ms) e 30 agentes (95% abaixo de 240 ms), com embedder de
   teste. Para medir na VPS com o modelo real: `scripts/teste_carga.py`.
 
 ## Organização do conhecimento
@@ -111,7 +111,7 @@ docker compose exec foton foton buscar "como fazer a conciliação bancária"
 
 O Caddy sobe sempre junto (HTTPS). Na VPS ele usa o domínio de `FOTON_DOMINIO`; na
 validação local, `FOTON_DOMINIO=localhost`. Passo a passo: [docs/DEPLOY.md](docs/DEPLOY.md)
-e [docs/VALIDACAO-LOCAL.md](docs/VALIDACAO-LOCAL.md). Os bots entram por OAuth
+e [docs/VALIDACAO-LOCAL.md](docs/VALIDACAO-LOCAL.md). Os agentes entram por OAuth
 ([docs/OAUTH.md](docs/OAUTH.md)); tokens fixos (`FOTON_TOKENS`) são só modo legado.
 
 Sem Docker: `python -m venv .venv && .venv/bin/pip install .` e use
@@ -128,7 +128,7 @@ foton ingerir conhecimento/
 foton servir                    # http://127.0.0.1:8000/mcp
 ```
 
-## Conectar um bot
+## Conectar um agente
 
 Qualquer cliente MCP com Streamable HTTP:
 
@@ -138,13 +138,13 @@ Qualquer cliente MCP com Streamable HTTP:
     "foton": {
       "type": "http",
       "url": "https://foton.seu-dominio.com.br/mcp",
-      "headers": { "Authorization": "Bearer <token-do-bot>" }
+      "headers": { "Authorization": "Bearer <token-do-agente>" }
     }
   }
 }
 ```
 
-## Revisar aprendizados dos bots
+## Revisar aprendizados dos agentes
 
 ```bash
 foton estrutura

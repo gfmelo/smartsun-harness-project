@@ -6,7 +6,7 @@ status: aceita
 versao_foton: "0.7"
 atualizado_em: "2026-12-14"
 fontes: [src/foton/servidor.py, src/foton/catalogo.py, src/foton/portal.py]
-relacionados: [decisoes, catalogo-de-bots, seguranca, adr-0010]
+relacionados: [decisoes, catalogo-de-agentes, seguranca, adr-0010]
 tags: [adr, bots, aprovacao]
 ---
 

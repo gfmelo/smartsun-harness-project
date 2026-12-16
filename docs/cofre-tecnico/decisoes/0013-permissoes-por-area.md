@@ -26,13 +26,20 @@ flag por área do sistema, para permissões personalizáveis. Implementação:
 - Coluna `usuarios.permissoes` (JSON, NULL = padrão de membro) e módulo `permissoes.py`.
 - O padrão de membro mantém o que ele já fazia, menos criar bots.
 - Admin tem todas; quem gerencia usuários sem ser admin não consegue escalar.
-- No portal, "bots" passam a se chamar "agentes" (só o rótulo; rotas, campos e URLs `/b/` não mudam),
-  e a aba Agentes de exemplo do protótipo (Lúmen, Prisma, Zênite) saiu. Pedido do Glaucio no mesmo dia.
+- "Bot" passa a se chamar "agente" em tudo (pedido e confirmação do Glaucio no mesmo dia, aceitando descartar as
+  conexões atuais): portal, rotas (`/api/v1/agentes`), URL do agente (`/a/<token>`, antes `/b/`), prefixo do token
+  (`ftag_`, antes `ftb_`), ferramentas MCP (`meu_agente`, `propor_melhoria_agente`, `submeter_agente`), campos da API,
+  chaves de permissão (`agentes_*`), tabelas do banco (`agentes`, `agente_versoes`, `agente_propostas`), módulos e testes.
+  Ficam com o nome antigo: os produtos OpenBot e GrokBot (e os valores `openbot`/`grokbot`) e o campo `autonomia_do_bot`
+  do modelo de rotina que a equipe preenche. A aba Agentes de exemplo do protótipo (Lúmen, Prisma, Zênite) saiu.
 
 ## Consequências
 
-- Membros antigos perdem só `bots_criar` ao subir a versão, sem migrar dados.
-- Bots já cadastrados por membros continuam funcionando; o bot de um membro sem `bots_criar` não submete mais bots.
+- Membros antigos perdem só `agentes_criar` ao subir a versão.
+- O banco é migrado na inicialização (tabelas e colunas renomeadas, permissões salvas e skill `criar-bot` convertidas).
+  Todas as URLs de agente antigas deixam de valer: gerar URL nova no portal e trocar no OpenBot/GrokBot. `/b/...`
+  responde 410 explicando isso. `FOTON_MCP_ACESSO=bots` continua aceito como sinônimo de `agentes`.
+- Agentes já cadastrados por membros continuam cadastrados (com URL nova); o agente de um membro sem `agentes_criar` não submete mais agentes.
 - Áreas que eram só de admin (revisão, usuários, aplicativos, auditoria, skills padrão) podem ser delegadas.
 
 ## Alternativas

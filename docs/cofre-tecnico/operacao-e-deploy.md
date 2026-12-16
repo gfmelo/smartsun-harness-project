@@ -26,12 +26,12 @@ Esta nota resume o que cada ambiente é e como operar.
 
 ## Atualizar para a v0.5
 
-Faça `deploy/backup.sh`, troque o branch (`git checkout`), acrescente `FOTON_MCP_ACESSO=bots` ao `.env`
-e rode `docker compose up -d --build`. O banco ganha as tabelas de bots na subida. **Depois disso,
-conexões OAuth sem bot vinculado e `FOTON_TOKENS` param de acessar o MCP**: cadastre os bots ou
+Faça `deploy/backup.sh`, troque o branch (`git checkout`), acrescente `FOTON_MCP_ACESSO=agentes` ao `.env`
+e rode `docker compose up -d --build`. O banco ganha as tabelas de agentes na subida. **Depois disso,
+conexões OAuth sem agente vinculado e `FOTON_TOKENS` param de acessar o MCP**: cadastre os agentes ou
 vincule o aplicativo OAuth (ou use `FOTON_MCP_ACESSO=aberto` por um tempo). Para voltar: `git checkout`
 do commit anterior e `deploy/restaurar.sh`. Testes de fumaça: `/saude` com a versão nova, `/mcp` sem token
-responde 401, `/b/ftb_inexistente...` responde 404.
+responde 401, `/a/ftag_inexistente...` responde 404.
 
 ## Imagem e compose
 
@@ -74,8 +74,8 @@ Trocar de modelo exige apagar o banco e ingerir de novo (o banco recusa modelo d
 
 ## Números medidos (WSL, 13/dez/2026)
 
-Modelo real, 15 bots, 300 chamadas: 0 erros, p50 152 ms, p95 345 ms, RAM ~690 MiB.
-Com embedder de teste: 15 bots p95 ~145 ms; 30 bots p95 ~230 ms.
+Modelo real, 15 agentes, 300 chamadas: 0 erros, p50 152 ms, p95 345 ms, RAM ~690 MiB.
+Com embedder de teste: 15 agentes p95 ~145 ms; 30 agentes p95 ~230 ms.
 
 ## Problemas comuns
 
@@ -87,8 +87,8 @@ Com embedder de teste: 15 bots p95 ~145 ms; 30 bots p95 ~230 ms.
 | login não "pega" em http | `FOTON_COOKIE_SEGURO=true` sem HTTPS: use `https://localhost` (WSL) ou o domínio |
 | aviso de certificado na WSL | raiz do Caddy não importada no Windows (passo 4 da validação) |
 | página "Aplicativo aguardando aprovação" ao conectar | aprovar o aplicativo no portal e conectar de novo |
-| `401` no bot | token expirado, conexão revogada, usuário desativado ou cliente desativado |
-| `429` no bot | mais de 120 chamadas por minuto |
+| `401` no agente | token expirado, conexão revogada, usuário desativado ou cliente desativado |
+| `429` no agente | mais de 120 chamadas por minuto |
 | erro "indexado com o modelo ..." | `FOTON_MODELO_EMBEDDINGS` diferente do usado na indexação |
 
 ## Lacunas

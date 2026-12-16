@@ -5,8 +5,8 @@ tipo: adr
 status: aceita
 versao_foton: "0.5"
 atualizado_em: "2026-12-14"
-fontes: [src/foton/catalogo.py, src/foton/api_bots.py, src/foton/oauth.py, src/foton/config.py]
-relacionados: [decisoes, catalogo-de-bots, acesso-e-permissoes]
+fontes: [src/foton/catalogo.py, src/foton/api_agentes.py, src/foton/oauth.py, src/foton/config.py]
+relacionados: [decisoes, catalogo-de-agentes, acesso-e-permissoes]
 tags: [adr, bots, seguranca]
 ---
 

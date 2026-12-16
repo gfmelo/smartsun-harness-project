@@ -45,8 +45,8 @@ for no MCP ou no OAuth, no Claude Code: `/mcp` → `foton` → Authenticate → 
 - [ ] mapa e busca mostram o conteúdo esperado
 - [ ] `identidade` mostra o e-mail e os escopos certos
 - [ ] gravar aprendizado fora da atribuição dá erro; dentro, fica pendente
-- [ ] revogar a conexão derruba o bot
-- [ ] carga (se mexeu em base.py, busca ou concorrência): `scripts/teste_carga.py` com 15 bots, 0 erros, anotar p50/p95
+- [ ] revogar a conexão derruba o agente
+- [ ] carga (se mexeu em base.py, busca ou concorrência): `scripts/teste_carga.py` com 15 agentes, 0 erros, anotar p50/p95
 - [ ] `deploy/backup.sh` (se mexeu no esquema)
 
 ## 4. Registro

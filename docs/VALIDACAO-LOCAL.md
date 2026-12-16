@@ -117,7 +117,7 @@ Pasta das rotinas: `conhecimento/administrativo/<financeiro|fiscal>/<atribuiçã
    autorizados**: o OpenBot aparece como **Aguardando aprovação**. Confira a URI de
    retorno e clique em **Aprovar**.
 4. Conecte de novo no OpenBot, entre com a sua conta e clique em **Autorizar acesso**.
-5. Peça ao bot a ferramenta `identidade`: deve mostrar o seu e-mail e os escopos.
+5. Peça ao agente a ferramenta `identidade`: deve mostrar o seu e-mail e os escopos.
 
 O OpenBot se registra de novo a cada login; o Fóton devolve o mesmo `client_id` enquanto o nome
 e a URI de retorno forem os mesmos, então basta aprovar uma vez. Se a porta mudar, é um cliente novo. Um OpenBot que se
@@ -157,8 +157,8 @@ tar -tzf ~/backups-foton/foton-*.tar.gz | grep -c .env   # 0: o .env não vai no
 - [ ] mapa do portal mostra Administrativo > Financeiro e Fiscal (vêm do `estrutura.yaml`; `foton estrutura` só lista o que tem documento); Comercial e Diretoria "em breve"
 - [ ] busca no portal acha a rotina ingerida
 - [ ] OpenBot: registro fica aguardando, admin aprova, conexão funciona, `identidade` ok
-- [ ] bot grava aprendizado só na sua atribuição; em outra, recebe erro
-- [ ] revogar a conexão (portal ou `foton conexao revogar <id>`) derruba o bot
-- [ ] teste de carga com 15 bots: 0 erros, p95 anotado; tokens de carga apagados depois
+- [ ] agente grava aprendizado só na sua atribuição; em outra, recebe erro
+- [ ] revogar a conexão (portal ou `foton conexao revogar <id>`) derruba o agente
+- [ ] teste de carga com 15 agentes: 0 erros, p95 anotado; tokens de carga apagados depois
 - [ ] `deploy/backup.sh` gera o arquivo sem `.env`; `deploy/restaurar.sh` volta o banco
 - [ ] `foton limpar` roda sem erro

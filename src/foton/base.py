@@ -34,7 +34,7 @@ import sqlite_vec
 
 from . import permissoes as _perm
 from . import segredos
-from .base_bots import BotsMixin
+from .base_agentes import AgentesMixin
 from .embeddings import Embedder
 from .trechos import Trecho
 
@@ -56,7 +56,7 @@ Selecao = tuple  # (nos, documentos): ver clausula_selecao
 
 
 def clausula_selecao(selecao, alias: str = "d.") -> tuple[str, list]:
-    """Filtro SQL da seleção de um bot cadastrado: nós (cofre, setor?, atribuição?) e ids de
+    """Filtro SQL da seleção de um agente cadastrado: nós (cofre, setor?, atribuição?) e ids de
     documentos. None = sem filtro; seleção vazia = nada."""
     if selecao is None:
         return "", []
@@ -119,7 +119,7 @@ class Documento:
     trechos: int = 0
 
 
-class Base(BotsMixin):
+class Base(AgentesMixin):
     def __init__(self, caminho: Path | str, embedder: Embedder, *, max_embeddings_simultaneos: int = 2):
         if str(caminho) == ":memory:":
             raise ValueError("Use um arquivo: conexões de leitura separadas não enxergam um banco em memória")
@@ -231,7 +231,7 @@ class Base(BotsMixin):
                 CREATE INDEX IF NOT EXISTS sessoes_email ON sessoes(email);
                 """
             )
-            # v0.3: papéis, acesso por cofre/setor/atribuição, tokens de bot por usuário, auditoria.
+            # v0.3: papéis, acesso por cofre/setor/atribuição, tokens de agente por usuário, auditoria.
             cols_u = {r[1] for r in db.execute("PRAGMA table_info(usuarios)")}
             if "papel" not in cols_u:
                 db.execute("ALTER TABLE usuarios ADD COLUMN papel TEXT NOT NULL DEFAULT 'membro'")
@@ -244,7 +244,7 @@ class Base(BotsMixin):
                     )
             if "permissoes" not in cols_u:
                 # v0.9: uma flag por área do portal. NULL = padrão de membro (permissoes.PADRAO_MEMBRO),
-                # que não inclui criar bots: os membros antigos perdem só isso.
+                # que não inclui criar agentes: os membros antigos perdem só isso.
                 db.execute("ALTER TABLE usuarios ADD COLUMN permissoes TEXT")
             if not db.execute("SELECT 1 FROM usuarios WHERE papel='admin'").fetchone():
                 # sem nenhum admin (banco antigo): o usuário mais antigo vira admin
@@ -295,7 +295,7 @@ class Base(BotsMixin):
                 CREATE TABLE IF NOT EXISTS auditoria (
                     id INTEGER PRIMARY KEY,
                     quando TEXT NOT NULL,
-                    ator TEXT NOT NULL,             -- e-mail, "cli" ou nome do bot
+                    ator TEXT NOT NULL,             -- e-mail, "cli" ou nome do agente
                     acao TEXT NOT NULL,             -- ex.: token.criar, token.revogar, usuario.atualizar
                     alvo TEXT,
                     detalhes TEXT                   -- JSON
@@ -311,7 +311,7 @@ class Base(BotsMixin):
                 db.execute("ALTER TABLE oauth_clientes ADD COLUMN aprovado_em TEXT")
                 db.execute("ALTER TABLE oauth_clientes ADD COLUMN aprovado_por TEXT")
 
-            self._criar_esquema_bots(db)
+            self._criar_esquema_agentes(db)
 
             modelo = self._meta("modelo")
             if modelo is not None and modelo != self.embedder.nome:
@@ -764,7 +764,7 @@ class Base(BotsMixin):
         permissoes: list[str] | None | object = ...,
     ) -> bool:
         """Muda só o que for passado. acesso=None libera todos os cofres; não passar mantém.
-        Desativar ou trocar a senha encerra as sessões. Tokens de bot herdam a mudança na hora."""
+        Desativar ou trocar a senha encerra as sessões. Tokens de agente herdam a mudança na hora."""
         email = email.strip().lower()
         sets, args = [], []
         if nome is not None:
@@ -1057,11 +1057,11 @@ class Base(BotsMixin):
             return "aplicativo desativado ou aguardando aprovação", cid
         return "token válido, mas recusado por outro motivo", cid
 
-    def vinculos_oauth_bots(self) -> list[dict]:
-        """Aplicativos OAuth e o bot a que cada um está vinculado, para o diagnóstico."""
+    def vinculos_oauth_agentes(self) -> list[dict]:
+        """Aplicativos OAuth e o agente a que cada um está vinculado, para o diagnóstico."""
         return [dict(r) for r in self._ler(
-            "SELECT k.client_id, k.nome, k.ativo, b.chave AS bot, b.situacao AS bot_situacao "
-            "FROM oauth_clientes k LEFT JOIN bots b ON b.oauth_client_id=k.client_id ORDER BY k.criado_em")]
+            "SELECT k.client_id, k.nome, k.ativo, b.chave AS agente, b.situacao AS agente_situacao "
+            "FROM oauth_clientes k LEFT JOIN agentes b ON b.oauth_client_id=k.client_id ORDER BY k.criado_em")]
 
     def oauth_revogar_token(self, valor: str) -> None:
         with self._lock_escrita, self._escrita as db:

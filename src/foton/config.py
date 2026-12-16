@@ -18,13 +18,15 @@ def _bool(valor: str | None, padrao: bool) -> bool:
 
 
 MODOS_REGISTRO = ("fechado", "aprovacao", "aberto")
-# Quem pode usar o MCP: "bots" = só bots cadastrados no portal (padrão, v0.5);
-# "aberto" = também conexões OAuth de pessoas sem bot e tokens legados (FOTON_TOKENS).
-MODOS_MCP = ("bots", "aberto")
+# Quem pode usar o MCP: "agentes" = só agentes cadastrados no portal (padrão, v0.5);
+# "aberto" = também conexões OAuth de pessoas sem agente e tokens legados (FOTON_TOKENS).
+MODOS_MCP = ("agentes", "aberto")
 
 
 def _modo_mcp(e) -> str:
-    modo = (e.get("FOTON_MCP_ACESSO") or "bots").strip().lower()
+    modo = (e.get("FOTON_MCP_ACESSO") or "agentes").strip().lower()
+    if modo == "bots":  # nome antigo (até a v0.8.2)
+        modo = "agentes"
     if modo not in MODOS_MCP:
         raise ValueError(f"FOTON_MCP_ACESSO deve ser um de {', '.join(MODOS_MCP)} (veio '{modo}')")
     return modo
@@ -41,26 +43,26 @@ def _modo_registro(e) -> str:
 
 
 @dataclass(frozen=True)
-class Bot:
+class Agente:
     nome: str
-    # Cofres que o bot pode LER. None = todos.
+    # Cofres que o agente pode LER. None = todos.
     cofres: frozenset[str] | None = None
-    # Onde o bot pode GRAVAR aprendizados: tuplas (cofre, setor|None, atribuicao|None).
+    # Onde o agente pode GRAVAR aprendizados: tuplas (cofre, setor|None, atribuicao|None).
     # None = qualquer lugar dos cofres que ele lê.
     escrita: tuple[tuple[str, str | None, str | None], ...] | None = None
     # Para acesso via OAuth: e-mail da pessoa, id da conexão e escopos concedidos.
     dono: str | None = None
     token_id: int | None = None
     escopos: frozenset[str] | None = None  # None = todos (stdio e tokens legados)
-    # Bot cadastrado no portal (v0.5): o que ele consome, além do limite por cofre.
+    # Agente cadastrado no portal (v0.5): o que ele consome, além do limite por cofre.
     # nos = (cofre, setor|None, atribuicao|None); documentos = ids. None nos dois = sem limite extra.
     nos: tuple[tuple[str, str | None, str | None], ...] | None = None
     documentos: frozenset[int] | None = None
-    bot_id: int | None = None
+    agente_id: int | None = None
 
     @classmethod
-    def do_acesso(cls, nome: str, acesso: list[dict] | None, **kw) -> "Bot":
-        """Bot a partir do acesso de um usuário ([{cofre, setor?, atribuicao?}], None = tudo).
+    def do_acesso(cls, nome: str, acesso: list[dict] | None, **kw) -> "Agente":
+        """Agente a partir do acesso de um usuário ([{cofre, setor?, atribuicao?}], None = tudo).
         Regra confirmada pelo Glaucio (13/dez): lê o cofre inteiro, grava só no escopo."""
         if acesso is None:
             return cls(nome, None, None, **kw)
@@ -69,7 +71,7 @@ class Bot:
 
     @property
     def chave(self) -> str:
-        """Identifica o bot no limite de taxa."""
+        """Identifica o agente no limite de taxa."""
         return f"token:{self.token_id}" if self.token_id is not None else self.nome
 
     def pode(self, cofre: str | None) -> bool:
@@ -77,7 +79,7 @@ class Bot:
 
     @property
     def restrito(self) -> bool:
-        """Leitura limitada à seleção de nós e documentos do cadastro do bot."""
+        """Leitura limitada à seleção de nós e documentos do cadastro do agente."""
         return self.nos is not None or self.documentos is not None
 
     def pode_ler(self, cofre: str | None, setor: str | None, atribuicao: str | None, documento_id: int) -> bool:
@@ -107,18 +109,18 @@ class Bot:
         return ["/".join(x for x in e if x) for e in self.escrita]
 
 
-BOT_LOCAL = Bot("local")
+AGENTE_LOCAL = Agente("local")
 
 
-def ler_tokens(valor: str | None) -> dict[str, Bot]:
+def ler_tokens(valor: str | None) -> dict[str, Agente]:
     """FOTON_TOKENS: nome:token[:cofre1|cofre2], separados por vírgula.
 
     ex.: grok:abc123:administrativo,openbot:def456:administrativo|comercial,admin:xyz
-    Sem lista de cofres, o bot acessa todos.
+    Sem lista de cofres, o agente acessa todos.
     """
     from .base import normalizar
 
-    tokens: dict[str, Bot] = {}
+    tokens: dict[str, Agente] = {}
     for item in _lista(valor):
         partes = item.split(":")
         if len(partes) < 2 or not partes[1].strip():
@@ -127,7 +129,7 @@ def ler_tokens(valor: str | None) -> dict[str, Bot]:
         cofres = None
         if len(partes) > 2 and partes[2].strip():
             cofres = frozenset(c for c in (normalizar(x) for x in partes[2].split("|")) if c)
-        tokens[token] = Bot(nome, cofres)  # tokens do .env (modo legado): sem restrição de escrita
+        tokens[token] = Agente(nome, cofres)  # tokens do .env (modo legado): sem restrição de escrita
     return tokens
 
 
@@ -138,7 +140,7 @@ class Config:
     # Modelo de embeddings. "hash" é um embedder offline só para testes.
     # SUPOSIÇÃO: modelo multilingual pequeno, roda em CPU (VPS 4 vCPU / 8 GB).
     modelo_embeddings: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
-    # Cofre usado quando o documento ou o bot não informa um.
+    # Cofre usado quando o documento ou o agente não informa um.
     cofre_padrao: str = "administrativo"
     # Tamanho dos trechos (em caracteres) e sobreposição entre eles.
     tamanho_trecho: int = 1200
@@ -146,17 +148,17 @@ class Config:
     # Servidor HTTP.
     host: str = "127.0.0.1"
     porta: int = 8000
-    # token -> Bot (ver ler_tokens).
-    tokens: dict[str, Bot] = field(default_factory=dict)
+    # token -> Agente (ver ler_tokens).
+    tokens: dict[str, Agente] = field(default_factory=dict)
     # Hosts aceitos no cabeçalho Host (proteção contra DNS rebinding).
     hosts_permitidos: list[str] = field(default_factory=list)
-    # SUPOSIÇÃO: aprendizados gravados pelos bots entram na busca na hora,
+    # SUPOSIÇÃO: aprendizados gravados pelos agentes entram na busca na hora,
     # marcados como "pendente". Com True, só entram depois de aprovados.
     aprendizado_exige_revisao: bool = False
-    # Limites por bot (proteção contra bot em loop).
+    # Limites por agente (proteção contra agente em loop).
     requisicoes_por_minuto: int = 120
     aprendizados_por_dia: int = 50
-    # OAuth (bots e agentes entram com o login da pessoa, ver oauth.py).
+    # OAuth (agentes e agentes entram com o login da pessoa, ver oauth.py).
     oauth_access_segundos: int = 600        # access token curto (10 min, como no Brainiac)
     oauth_refresh_dias: int = 30            # refresh com rotação; 0 = sem expiração
     # Registro dinâmico de clientes (RFC 7591):
@@ -164,8 +166,8 @@ class Config:
     #   aprovacao = o aplicativo se registra sozinho, mas fica parado até um admin aprovar no portal
     #   aberto    = registrou, já pode pedir login (só para teste)
     oauth_registro: str = "fechado"
-    # Quem usa o MCP (ver MODOS_MCP). Padrão: só bots cadastrados no portal.
-    mcp_acesso: str = "bots"
+    # Quem usa o MCP (ver MODOS_MCP). Padrão: só agentes cadastrados no portal.
+    mcp_acesso: str = "agentes"
     # Manutenção: tokens vencidos/revogados, pedidos e códigos velhos saem do banco a cada
     # `limpeza_horas`; a auditoria guarda `auditoria_dias` (0 = para sempre).
     limpeza_horas: int = 24

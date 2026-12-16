@@ -1,4 +1,4 @@
-"""Permissões por usuário (v0.9): uma flag por área, criar bot só com permissão, sem escalada."""
+"""Permissões por usuário (v0.9): uma flag por área, criar agente só com permissão, sem escalada."""
 
 import sqlite3
 
@@ -10,7 +10,7 @@ from foton import permissoes
 from foton.permissoes import PADRAO_MEMBRO, TODAS
 from foton.portal import hash_senha
 
-from test_bots import DEF, DOC, _caminho, _conteudo, _criar_bot, _entrar, _ferramenta, _sair, ambiente  # noqa: F401
+from test_agentes import DEF, DOC, _caminho, _conteudo, _criar_agente, _entrar, _ferramenta, _sair, ambiente  # noqa: F401
 
 ADM = ("adm@exemplo.com", "senha-admin-123")
 SENHA = "senha-forte-123"
@@ -21,48 +21,48 @@ def _membro(base, email, permissoes=None, acesso=("administrativo/financeiro",))
                         permissoes=permissoes)
 
 
-# ------------------------------------------------------------------ o gap: membro criando bot
-def test_membro_padrao_nao_cria_bot_nem_pelo_portal_nem_pelo_mcp(ambiente):
+# ------------------------------------------------------------------ o gap: membro criando agente
+def test_membro_padrao_nao_cria_agente_nem_pelo_portal_nem_pelo_mcp(ambiente):
     cliente, base, _ = ambiente
     _membro(base, "beto@exemplo.com")  # sem permissões escolhidas: padrão de membro
     _entrar(cliente, "beto@exemplo.com", SENHA)
     eu = cliente.get("/api/v1/eu").json()
-    assert "bots_criar" not in eu["permissoes"] and set(eu["permissoes"]) == set(PADRAO_MEMBRO)
-    r = cliente.post("/api/v1/bots", json={"nome": "Bot do Beto", "consumo": [{"cofre": "administrativo"}],
+    assert "agentes_criar" not in eu["permissoes"] and set(eu["permissoes"]) == set(PADRAO_MEMBRO)
+    r = cliente.post("/api/v1/agentes", json={"nome": "Agente do Beto", "consumo": [{"cofre": "administrativo"}],
                                            "definicao": DEF})
-    assert r.status_code == 403 and base.bots() == []
-    # o que ele já tinha continua: ver a lista de bots e o mapa
-    assert cliente.get("/api/v1/bots").status_code == 200
+    assert r.status_code == 403 and base.agentes() == []
+    # o que ele já tinha continua: ver a lista de agentes e o mapa
+    assert cliente.get("/api/v1/agentes").status_code == 200
     assert cliente.get("/api/v1/mapa?cofre=administrativo").status_code == 200
     _sair(cliente)
-    # um bot dele (cadastrado antes da v0.9) também não consegue submeter bot novo pelo MCP
-    _, token = base.criar_bot(chave="bot-qualquer", nome="Bot qualquer", descricao="", dono="beto@exemplo.com",
+    # um agente dele (cadastrado antes da v0.9) também não consegue submeter agente novo pelo MCP
+    _, token = base.criar_agente(chave="agente-qualquer", nome="Agente qualquer", descricao="", dono="beto@exemplo.com",
                               tipo="normal", cliente="openbot", consumo=[{"cofre": "administrativo"}],
                               gravacao=None, definicao=DEF)
-    res = _ferramenta(cliente, f"/b/{token}/mcp", "submeter_bot",
+    res = _ferramenta(cliente, f"/a/{token}/mcp", "submeter_agente",
                               {"nome": "Filho", "descricao": "Filho", "instrucoes": "x",
                                                                     "consumo": [{"cofre": "administrativo"}]})
     r = _conteudo(res)
     assert r["ok"] is False and "permissão" in r["erro"]
-    assert [b["nome"] for b in base.bots()] == ["Bot qualquer"]
+    assert [b["nome"] for b in base.agentes()] == ["Agente qualquer"]
 
 
-def test_admin_tem_todas_e_pode_dar_criar_bots(ambiente):
+def test_admin_tem_todas_e_pode_dar_criar_agentes(ambiente):
     cliente, base, _ = ambiente
     _membro(base, "beto@exemplo.com")
     _entrar(cliente, *ADM)
     assert set(cliente.get("/api/v1/eu").json()["permissoes"]) == set(TODAS)
     cat = cliente.get("/api/v1/admin/permissoes").json()
     assert [c["chave"] for c in cat] == list(TODAS)
-    assert next(c for c in cat if c["chave"] == "bots_criar")["padrao_membro"] is False
-    r = cliente.patch("/api/v1/admin/usuarios/beto@exemplo.com", json={"permissoes": ["bots_criar", "mapa"]})
+    assert next(c for c in cat if c["chave"] == "agentes_criar")["padrao_membro"] is False
+    r = cliente.patch("/api/v1/admin/usuarios/beto@exemplo.com", json={"permissoes": ["agentes_criar", "mapa"]})
     assert r.status_code == 200
-    # bots_criar traz bots_ver junto
-    assert r.json()["permissoes"] == ["mapa", "bots_ver", "bots_criar"]
+    # agentes_criar traz agentes_ver junto
+    assert r.json()["permissoes"] == ["mapa", "agentes_ver", "agentes_criar"]
     assert any(a["acao"] == "usuario.editar" and "permissoes" in (a["detalhes"] or {}) for a in base.auditoria())
     _sair(cliente)
     _entrar(cliente, "beto@exemplo.com", SENHA)
-    assert cliente.post("/api/v1/bots", json={"nome": "Bot do Beto", "consumo": [{"cofre": "administrativo"}],
+    assert cliente.post("/api/v1/agentes", json={"nome": "Agente do Beto", "consumo": [{"cofre": "administrativo"}],
                                               "definicao": DEF}).status_code == 201
     # e perdeu o que não foi marcado
     assert cliente.get("/api/v1/conexoes").status_code == 403
@@ -80,15 +80,15 @@ ROTAS = {
     "mapa": [("GET", "/api/v1/mapa?cofre=administrativo"), ("GET", "/api/v1/busca?q=boleto")],
     "documentacao": [("GET", "/api/v1/skill?cofre=administrativo")],
     "conexoes": [("GET", "/api/v1/conexoes"), ("GET", "/api/v1/oauth/pedido?pedido=x")],
-    "bots_ver": [("GET", "/api/v1/bots"), ("GET", "/api/v1/propostas")],
-    "bots_editar": [("PATCH", "/api/v1/bots/999999"), ("POST", "/api/v1/bots/999999/url")],
-    "bots_criar": [("POST", "/api/v1/bots")],
-    "bots_aprovar": [("POST", "/api/v1/propostas/999999/decidir"), ("POST", "/api/v1/bots/999999/recusar")],
+    "agentes_ver": [("GET", "/api/v1/agentes"), ("GET", "/api/v1/propostas")],
+    "agentes_editar": [("PATCH", "/api/v1/agentes/999999"), ("POST", "/api/v1/agentes/999999/url")],
+    "agentes_criar": [("POST", "/api/v1/agentes")],
+    "agentes_aprovar": [("POST", "/api/v1/propostas/999999/decidir"), ("POST", "/api/v1/agentes/999999/recusar")],
     "revisao": [("GET", "/api/v1/revisao")],
     "usuarios": [("GET", "/api/v1/admin/usuarios"), ("GET", "/api/v1/admin/estrutura")],
     "aplicativos": [("GET", "/api/v1/admin/clientes"), ("GET", "/api/v1/admin/conexoes")],
     "auditoria": [("GET", "/api/v1/admin/auditoria")],
-    "skills_padrao": [("DELETE", "/api/v1/skills-padrao/criar-bot")],
+    "skills_padrao": [("DELETE", "/api/v1/skills-padrao/criar-agente")],
 }
 
 
@@ -120,7 +120,7 @@ def test_sem_nenhuma_flag_ainda_entra_e_revoga_as_proprias_conexoes(ambiente):
 # ------------------------------------------------------------------ gestor de usuários sem ser admin
 def test_gestor_de_usuarios_nao_escala(ambiente):
     cliente, base, _ = ambiente
-    _membro(base, "gestor@exemplo.com", permissoes=["usuarios", "mapa", "bots_ver"])
+    _membro(base, "gestor@exemplo.com", permissoes=["usuarios", "mapa", "agentes_ver"])
     _membro(base, "amplo@exemplo.com", permissoes=None, acesso=("administrativo",))
     _entrar(cliente, "gestor@exemplo.com", SENHA)
     novo = {"email": "novo@exemplo.com", "nome": "Novo", "senha": "senha-nova-1234",
@@ -128,7 +128,7 @@ def test_gestor_de_usuarios_nao_escala(ambiente):
     # não promove a admin
     assert cliente.post("/api/v1/admin/usuarios", json=novo | {"papel": "admin"}).status_code == 403
     # não dá o que não tem (nem pelo padrão de membro, que inclui conexões)
-    assert cliente.post("/api/v1/admin/usuarios", json=novo | {"permissoes": ["bots_criar"]}).status_code == 403
+    assert cliente.post("/api/v1/admin/usuarios", json=novo | {"permissoes": ["agentes_criar"]}).status_code == 403
     assert cliente.post("/api/v1/admin/usuarios", json=novo).status_code == 403
     # não dá acesso fora do dele
     assert cliente.post("/api/v1/admin/usuarios", json=novo | {"permissoes": ["mapa"],
@@ -142,21 +142,21 @@ def test_gestor_de_usuarios_nao_escala(ambiente):
     assert cliente.patch("/api/v1/admin/usuarios/amplo@exemplo.com", json={"senha": "outra-senha-123"}).status_code == 403
     assert cliente.patch("/api/v1/admin/usuarios/novo@exemplo.com", json={"papel": "admin"}).status_code == 403
     assert cliente.patch("/api/v1/admin/usuarios/novo@exemplo.com",
-                         json={"permissoes": ["mapa", "bots_ver"]}).status_code == 200
+                         json={"permissoes": ["mapa", "agentes_ver"]}).status_code == 200
     # nem a si mesmo
     assert cliente.patch("/api/v1/admin/usuarios/gestor@exemplo.com",
                          json={"permissoes": [*TODAS]}).status_code == 403
     assert base.usuario("adm@exemplo.com")["papel"] == "admin"
-    assert "bots_criar" not in base.usuario("gestor@exemplo.com")["permissoes_efetivas"]
+    assert "agentes_criar" not in base.usuario("gestor@exemplo.com")["permissoes_efetivas"]
 
 
 # ------------------------------------------------------------------ revisor delegado: só no escopo dele
 def test_revisor_delegado_so_revisa_no_proprio_escopo(ambiente):
     cliente, base, _ = ambiente
     _entrar(cliente, *ADM)
-    fin = _criar_bot(cliente, nome="Fin", consumo=[{"cofre": "administrativo", "setor": "financeiro"}],
+    fin = _criar_agente(cliente, nome="Fin", consumo=[{"cofre": "administrativo", "setor": "financeiro"}],
                      gravacao={"cofre": "administrativo", "setor": "financeiro"})
-    fis = _criar_bot(cliente, nome="Fis", consumo=[{"cofre": "administrativo", "setor": "fiscal"}],
+    fis = _criar_agente(cliente, nome="Fis", consumo=[{"cofre": "administrativo", "setor": "fiscal"}],
                      gravacao={"cofre": "administrativo", "setor": "fiscal"})
     d_fin = _conteudo(_ferramenta(cliente, _caminho(fin["url"]) + "/mcp", "gravar_aprendizado", {
         "titulo": "Feriado", "conteudo": "No feriado pagar no próximo dia útil.", "setor": "financeiro"}))["documento_id"]
@@ -172,7 +172,7 @@ def test_revisor_delegado_so_revisa_no_proprio_escopo(ambiente):
 
 
 # ------------------------------------------------------------------ migração de banco antigo
-def test_banco_antigo_ganha_coluna_e_membros_perdem_so_criar_bot(tmp_path):
+def test_banco_antigo_ganha_coluna_e_membros_perdem_so_criar_agente(tmp_path):
     caminho = tmp_path / "antigo.db"
     db = sqlite3.connect(caminho)
     db.executescript("""
@@ -188,7 +188,7 @@ def test_banco_antigo_ganha_coluna_e_membros_perdem_so_criar_bot(tmp_path):
     base = Base(caminho, HashEmbedder())
     ana, adm = base.usuario("ana@exemplo.com"), base.usuario("adm@exemplo.com")
     assert ana["acesso"] == [{"cofre": "administrativo"}] and ana["permissoes"] is None
-    assert set(ana["permissoes_efetivas"]) == set(PADRAO_MEMBRO) and not permissoes.tem(ana, "bots_criar")
+    assert set(ana["permissoes_efetivas"]) == set(PADRAO_MEMBRO) and not permissoes.tem(ana, "agentes_criar")
     assert set(adm["permissoes_efetivas"]) == set(TODAS)
     # abrir de novo não quebra
     Base(caminho, HashEmbedder())
@@ -201,15 +201,15 @@ def test_desativado_nao_tem_nada():
 
 # ------------------------------------------------------------------ tirar "Conexões OAuth" derruba o OAuth
 def test_sem_conexoes_o_token_oauth_para_de_valer(ambiente):
-    from test_bots import _mcp
+    from test_agentes import _mcp
     from test_oauth import REDIRECT, _login_oauth
 
     cliente, base, _ = ambiente
     base.salvar_oauth_cliente("foton-claude-code", "Claude Code", [REDIRECT])
     tok = _login_oauth(cliente, base, "ana@exemplo.com")["access_token"]
     _entrar(cliente, *ADM)
-    bot = _criar_bot(cliente)
-    assert cliente.patch(f"/api/v1/bots/{bot['id']}", json={"oauth_client_id": "foton-claude-code"}).status_code == 200
+    agente = _criar_agente(cliente)
+    assert cliente.patch(f"/api/v1/agentes/{agente['id']}", json={"oauth_client_id": "foton-claude-code"}).status_code == 200
     assert _conteudo(_ferramenta(cliente, "/mcp", "identidade", {}, token=tok))["dono"] == "ana@exemplo.com"
     assert cliente.patch("/api/v1/admin/usuarios/ana@exemplo.com", json={"permissoes": ["mapa"]}).status_code == 200
     assert _mcp(cliente, "/mcp", "initialize", {}, token=tok).status_code == 401

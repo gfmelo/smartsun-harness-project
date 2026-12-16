@@ -39,7 +39,7 @@ def ambiente(tmp_path: Path):
     base.salvar_usuario("adm@exemplo.com", "Adm", hash_senha("senha-admin-123"), papel="admin")
     base.salvar_usuario("ana@exemplo.com", "Ana", hash_senha("senha-forte-123"), ["administrativo"])
     (tmp_path / "estrutura.yaml").write_text(ESTRUTURA, encoding="utf-8")
-    config = Config(modelo_embeddings="hash", tokens=ler_tokens("grok:tok-bot:administrativo"),
+    config = Config(modelo_embeddings="hash", tokens=ler_tokens("grok:tok-agente:administrativo"),
                     estrutura=tmp_path / "estrutura.yaml")
     with TestClient(criar_app_http(config, base), base_url="https://foton.teste") as cliente:
         yield cliente, base
@@ -73,8 +73,8 @@ def test_api_exige_login(ambiente):
     cliente, _ = ambiente
     for rota in ("/api/v1/eu", "/api/v1/mapa?cofre=administrativo", "/api/v1/documentos/1", "/api/v1/busca?q=x"):
         assert cliente.get(rota).status_code == 401
-    # o token de bot não abre o portal, e o cookie não abre o MCP
-    assert cliente.get("/api/v1/eu", headers={"Authorization": "Bearer tok-bot"}).status_code == 401
+    # o token de agente não abre o portal, e o cookie não abre o MCP
+    assert cliente.get("/api/v1/eu", headers={"Authorization": "Bearer tok-agente"}).status_code == 401
     _entrar(cliente)
     assert cliente.post("/mcp", json={}).status_code == 401
 

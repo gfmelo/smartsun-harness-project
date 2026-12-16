@@ -23,8 +23,11 @@ acompanha a versão lógica.
   pela CLI (`foton usuario editar --permissoes`, `foton usuario permissoes`). Ver [Acesso e permissões](acesso-e-permissoes.md).
 - Revisão, usuários, aplicativos, auditoria e skills padrão podem ser delegados sem tornar a pessoa admin, sem escalada.
 - Tirar "Conexões OAuth" derruba na hora os tokens OAuth da pessoa no MCP.
-- No portal, "bots" passam a se chamar "agentes" (só o rótulo) e a aba de agentes de exemplo saiu.
-- **Migra o banco** (coluna nova, sem perder dados): fazer backup antes de subir.
+- **Bot vira agente em tudo:** portal, rotas `/api/v1/agentes`, URL `/a/<token>` (antes `/b/`), token `ftag_` (antes `ftb_`),
+  ferramentas MCP `meu_agente`, `propor_melhoria_agente` e `submeter_agente`, campos da API e tabelas do banco. A aba de
+  agentes de exemplo saiu. Ver [ADR 0013](decisoes/0013-permissoes-por-area.md).
+- **Quebra as conexões atuais** (aceito pelo Glaucio): todas as URLs de agente precisam ser geradas de novo no portal.
+- **Migra o banco** (coluna `permissoes`, tabelas renomeadas, sem perder cadastros): fazer backup antes de subir.
 
 ## v0.8.2 (15/dez/2026): revisão de propostas no portal
 

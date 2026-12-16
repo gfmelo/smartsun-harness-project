@@ -34,11 +34,11 @@ ficam no `.env` (permissão 600, fora do Git). Modelo comentado: `.env.example`.
 | `FOTON_HOSTS_PERMITIDOS` | vazio | liga a proteção de DNS rebinding; inclua `127.0.0.1:*` para testes locais |
 | `FOTON_TOKENS` | vazio | modo legado `nome:token:cofre1\|cofre2,...` |
 | `FOTON_REQUISICOES_POR_MINUTO` | `120` | limite por token em `/mcp` |
-| `FOTON_APRENDIZADOS_POR_DIA` | `50` | limite por bot |
+| `FOTON_APRENDIZADOS_POR_DIA` | `50` | limite por agente |
 | `FOTON_APRENDIZADO_EXIGE_REVISAO` | `false` | `true` esconde pendentes da busca |
 | `FOTON_OAUTH_ACCESS_SEGUNDOS` | `600` | vida do access token |
 | `FOTON_OAUTH_REFRESH_DIAS` | `30` | vida do refresh (`0` = sem expiração) |
-| `FOTON_MCP_ACESSO` | `bots` | quem usa o MCP: `bots` (só bots cadastrados no portal: URL do bot ou OAuth de aplicativo vinculado a um bot) ou `aberto` (comportamento da v0.4: qualquer conexão OAuth e tokens de `FOTON_TOKENS`) |
+| `FOTON_MCP_ACESSO` | `agentes` | quem usa o MCP: `agentes` (só agentes cadastrados no portal: URL do agente ou OAuth de aplicativo vinculado a um agente) ou `aberto` (comportamento da v0.4: qualquer conexão OAuth e tokens de `FOTON_TOKENS`) |
 | `FOTON_OAUTH_REGISTRO` | `fechado` | registro dinâmico: `fechado`, `aprovacao` (admin aprova no portal; usado na VPS e na WSL) ou `aberto` (só teste). Sem ela, o antigo `FOTON_OAUTH_REGISTRO_ABERTO=true` vale `aberto` |
 | `FOTON_LIMPEZA_HORAS` | `24` | intervalo da limpeza automática do banco (`0` desliga) |
 | `FOTON_AUDITORIA_DIAS` | `365` | quanto a auditoria guarda (`0` = para sempre) |

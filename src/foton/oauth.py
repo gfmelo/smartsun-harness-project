@@ -33,9 +33,9 @@ from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 from starlette.concurrency import run_in_threadpool
 
 from . import permissoes
-from .auth import bot_do_token
+from .auth import agente_do_token
 from .base import Base
-from .base_bots import PREFIXO_TOKEN
+from .base_agentes import PREFIXO_TOKEN
 from .config import Config
 
 # O SDK anuncia só client_secret_post/basic nos metadados. Nossos clientes são públicos
@@ -205,51 +205,51 @@ class FotonOAuth:
 
     # ---------------------------------------------------------------- acesso
     async def load_access_token(self, token: str) -> AccessToken | None:
-        """Credenciais aceitas em /mcp. Com FOTON_MCP_ACESSO=bots (padrão, v0.5) só entram bots
-        cadastrados no portal: o token da URL do bot (ftb_...) ou uma conexão OAuth de um
-        aplicativo vinculado a um bot ativo. Conexões sem bot e tokens legados são recusados."""
+        """Credenciais aceitas em /mcp. Com FOTON_MCP_ACESSO=agentes (padrão, v0.5) só entram agentes
+        cadastrados no portal: o token da URL do agente (ftag_...) ou uma conexão OAuth de um
+        aplicativo vinculado a um agente ativo. Conexões sem agente e tokens legados são recusados."""
         if token.startswith(PREFIXO_TOKEN):
-            b = await run_in_threadpool(self.base.bot_por_token, token)
+            b = await run_in_threadpool(self.base.agente_por_token, token)
             if not b or b["situacao"] != "ativo":
-                await self._recusado("URL do bot inválida, revogada ou bot não ativo", "url-do-bot")
+                await self._recusado("URL do agente inválida, revogada ou agente não ativo", "url-do-agente")
                 return None
-            return AccessToken(token=token, client_id=f"bot:{b['chave']}", scopes=list(ESCOPOS),
-                               subject=b["dono"], claims={"bot_id": b["id"]})
+            return AccessToken(token=token, client_id=f"agente:{b['chave']}", scopes=list(ESCOPOS),
+                               subject=b["dono"], claims={"agente_id": b["id"]})
         d = await run_in_threadpool(self.base.oauth_token, token, "access")
         if d and not permissoes.tem(await run_in_threadpool(self.base.usuario, d["email"]), "conexoes"):
             # v0.9: tirar a permissão "Conexões OAuth" derruba as conexões OAuth da pessoa na hora
             await self._recusado("a pessoa não tem a permissão Conexões OAuth", d["client_id"])
             return None
         if d:
-            cadastro = await run_in_threadpool(self.base.bot_por_oauth_cliente, d["client_id"])
-            if cadastro is None and self.config.mcp_acesso == "bots":
-                ligados = [v for v in await run_in_threadpool(self.base.vinculos_oauth_bots)
-                           if v["client_id"] == d["client_id"] and v["bot"]]
+            cadastro = await run_in_threadpool(self.base.agente_por_oauth_cliente, d["client_id"])
+            if cadastro is None and self.config.mcp_acesso == "agentes":
+                ligados = [v for v in await run_in_threadpool(self.base.vinculos_oauth_agentes)
+                           if v["client_id"] == d["client_id"] and v["agente"]]
                 await self._recusado(
-                    "aplicativo OAuth sem bot ATIVO vinculado (vincule em Agentes > Editar cadastro)"
-                    + (": vinculado a " + ", ".join(f"{v['bot']} ({v['bot_situacao']})" for v in ligados) if ligados else ""),
+                    "aplicativo OAuth sem agente ATIVO vinculado (vincule em Agentes > Editar cadastro)"
+                    + (": vinculado a " + ", ".join(f"{v['agente']} ({v['agente_situacao']})" for v in ligados) if ligados else ""),
                     d["client_id"])
                 return None
             return AccessToken(
                 token=token,
                 client_id=d["client_id"],
-                # Conexão de um aplicativo vinculado a bot ativo tem leitura e proposta, como a URL do bot;
+                # Conexão de um aplicativo vinculado a agente ativo tem leitura e proposta, como a URL do agente;
                 # o que ele grava continua limitado pelo "Onde grava" do cadastro e entra pendente.
                 scopes=list(ESCOPOS) if cadastro else d["escopos"],
                 expires_at=d["expira_em"],
                 resource=d["resource"],
                 subject=d["email"],
-                claims={"conexao_id": d["conexao_id"], "bot_id": cadastro["id"] if cadastro else None},
+                claims={"conexao_id": d["conexao_id"], "agente_id": cadastro["id"] if cadastro else None},
             )
         motivo, cid = await run_in_threadpool(self.base.oauth_token_motivo, token, "access")
         await self._recusado(motivo, cid or "desconhecido")
-        if self.config.mcp_acesso == "bots":
+        if self.config.mcp_acesso == "agentes":
             return None
         # modo legado: token fixo do FOTON_TOKENS (sem usuário; acesso definido no .env)
-        bot = bot_do_token(f"Bearer {token}", self.config.tokens)
-        if bot:
-            return AccessToken(token=token, client_id=f"legado:{bot.nome}", scopes=list(ESCOPOS),
-                               claims={"legado": bot.nome})
+        agente = agente_do_token(f"Bearer {token}", self.config.tokens)
+        if agente:
+            return AccessToken(token=token, client_id=f"legado:{agente.nome}", scopes=list(ESCOPOS),
+                               claims={"legado": agente.nome})
         return None
 
     async def _recusado(self, motivo: str, alvo: str) -> None:
