@@ -32,6 +32,7 @@ from mcp.server.auth.provider import (
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 from starlette.concurrency import run_in_threadpool
 
+from . import permissoes
 from .auth import bot_do_token
 from .base import Base
 from .base_bots import PREFIXO_TOKEN
@@ -215,13 +216,17 @@ class FotonOAuth:
             return AccessToken(token=token, client_id=f"bot:{b['chave']}", scopes=list(ESCOPOS),
                                subject=b["dono"], claims={"bot_id": b["id"]})
         d = await run_in_threadpool(self.base.oauth_token, token, "access")
+        if d and not permissoes.tem(await run_in_threadpool(self.base.usuario, d["email"]), "conexoes"):
+            # v0.9: tirar a permissão "Conexões OAuth" derruba as conexões OAuth da pessoa na hora
+            await self._recusado("a pessoa não tem a permissão Conexões OAuth", d["client_id"])
+            return None
         if d:
             cadastro = await run_in_threadpool(self.base.bot_por_oauth_cliente, d["client_id"])
             if cadastro is None and self.config.mcp_acesso == "bots":
                 ligados = [v for v in await run_in_threadpool(self.base.vinculos_oauth_bots)
                            if v["client_id"] == d["client_id"] and v["bot"]]
                 await self._recusado(
-                    "aplicativo OAuth sem bot ATIVO vinculado (vincule em Bots > Editar cadastro)"
+                    "aplicativo OAuth sem bot ATIVO vinculado (vincule em Agentes > Editar cadastro)"
                     + (": vinculado a " + ", ".join(f"{v['bot']} ({v['bot_situacao']})" for v in ligados) if ligados else ""),
                     d["client_id"])
                 return None

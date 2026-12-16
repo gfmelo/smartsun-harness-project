@@ -3,8 +3,8 @@ id: lacunas-e-pendencias
 titulo: Lacunas e pendências
 tipo: pendencias
 status: publicado
-versao_foton: "0.5"
-atualizado_em: "2026-12-14"
+versao_foton: "0.9"
+atualizado_em: "2026-12-16"
 fontes: []
 relacionados: [seguranca, operacao-e-deploy, testes-e-validacao, decisoes]
 tags: [pendencias, backlog, riscos]
@@ -28,7 +28,7 @@ Lista viva. Quem resolve um item tira daqui e atualiza a nota correspondente.
 | 5 | Levar o cache do modelo da WSL para a VPS (recomendado) ou criar um token de leitura do Hugging Face | G |
 | 6 | Grok Bot suporta OAuth em MCP remoto? (OpenBot suporta, com registro dinâmico + aprovação) | G |
 | 7 | Bots devem usar contas não-admin (admin grava em qualquer lugar)? | G |
-| 8 | Nomes dos agentes (Lúmen, Prisma, Zênite) e conteúdo das abas Agentes e Custos | G |
+| 8 | Renomear bot para agente também nas rotas, campos da API, URLs `/b/` e prefixo de token (v0.9 mudou só o rótulo; quebra as conexões existentes) | G |
 | 9 | Python, embeddings locais e demais itens de `docs/SUPOSICOES.md` ainda sem confirmação explícita | G |
 
 ## Trabalho técnico

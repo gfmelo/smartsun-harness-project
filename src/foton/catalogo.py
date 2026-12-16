@@ -115,7 +115,7 @@ def como_conectar(url_bot: str, cliente: str, url_portal: str | None = None) -> 
                 f"No {nome}, adicione um servidor MCP remoto com o endereço {portal}/mcp",
                 "Quando abrir a tela de login do Fóton, entre com o seu e-mail e a sua senha e clique em Autorizar acesso.",
                 "Se o cliente aparecer como \"aguardando aprovação\", um administrador libera em Fóton > Usuários e acessos.",
-                "Um administrador precisa vincular este aplicativo ao bot (Fóton > Bots > Editar cadastro), senão o MCP "
+                "Um administrador precisa vincular este aplicativo ao bot (Fóton > Agentes > Editar cadastro), senão o MCP "
                 "não libera o conhecimento.",
             ],
         },
@@ -137,7 +137,7 @@ LEIA_PRIMEIRO = (
     "Fale sempre em português simples. Se algo der errado, não repita só o erro: veja \"se_algo_der_errado\", "
     "descubra a causa, explique em poucas palavras e conduza a pessoa passo a passo até dar certo. "
     "Esta URL é uma chave: não a repita em chats, e-mails ou documentos; se vazar, peça a troca no portal "
-    "(Bots > o bot > Gerar URL nova), e a antiga para de funcionar na hora."
+    "(Agentes > o agente > Gerar URL nova), e a antiga para de funcionar na hora."
 )
 
 GUIA_DE_AJUDA = (
@@ -150,18 +150,18 @@ GUIA_DE_AJUDA = (
 # Problemas comuns e a solução de cada um: vai no manifesto, no AGENTS.md e em meu_bot.
 SE_ALGO_DER_ERRADO = [
     {"problema": "A URL do bot dá erro 404 (inválida ou revogada).",
-     "o_que_fazer": "Peça à pessoa para abrir o portal do Fóton > Bots > o bot > Gerar URL nova, e colar a nova no cliente. "
+     "o_que_fazer": "Peça à pessoa para abrir o portal do Fóton > Agentes > o bot > Gerar URL nova, e colar a nova no cliente. "
                     "A antiga para de funcionar na hora."},
     {"problema": "O MCP responde 401 (sem permissão).",
      "o_que_fazer": "Confira se o endereço termina em /mcp e se é o da URL do bot (caminho 1). Se usa login (caminho 2), "
-                    "um administrador precisa vincular o aplicativo ao bot em Fóton > Bots > Editar cadastro."},
+                    "um administrador precisa vincular o aplicativo ao bot em Fóton > Agentes > Editar cadastro."},
     {"problema": "O login no Fóton deu certo, mas o MCP recusa o acesso logo depois (401).",
-     "o_que_fazer": "O aplicativo do cliente precisa estar vinculado a um bot ATIVO: um administrador abre Fóton > Bots > o bot > "
+     "o_que_fazer": "O aplicativo do cliente precisa estar vinculado a um bot ATIVO: um administrador abre Fóton > Agentes > o bot > "
                     "Editar cadastro e escolhe o aplicativo OAuth. O motivo exato aparece na auditoria (ação \"MCP recusou um "
                     "acesso\"). Se o cliente se registrou de novo, o aplicativo novo precisa ser aprovado e vinculado."},
     {"problema": "Ao usar a URL do bot, o cliente tenta fazer login ou mostra erro de OAuth.",
      "o_que_fazer": "A URL do bot não usa login. Abra a URL sem o /mcp no navegador: 200 é URL boa; 404 é URL trocada ou "
-                    "revogada (peça uma nova em Bots > Gerar URL nova); 403 é bot pausado ou aguardando aprovação."},
+                    "revogada (peça uma nova em Agentes > Gerar URL nova); 403 é bot pausado ou aguardando aprovação."},
     {"problema": "O login do Fóton foi recusado.",
      "o_que_fazer": "A senha é a do FÓTON, não a do OpenBot ou do GrokBot. Peça para a pessoa tentar de novo e conferir o "
                     "e-mail. Depois de 5 erros o login trava por 15 minutos; peça para esperar ou chamar um administrador. "
@@ -169,7 +169,7 @@ SE_ALGO_DER_ERRADO = [
     {"problema": "Muitas requisições (erro 429).",
      "o_que_fazer": "Espere 1 minuto e tente de novo. Não fique repetindo em sequência."},
     {"problema": "O bot foi submetido e está aguardando aprovação.",
-     "o_que_fazer": "Avise que um administrador precisa abrir o portal do Fóton > Bots, conferir e aprovar; só então a URL "
+     "o_que_fazer": "Avise que um administrador precisa abrir o portal do Fóton > Agentes, conferir e aprovar; só então a URL "
                     "do bot é gerada. Diga qual é o nome do bot para ele achar. Não tente contornar."},
     {"problema": "A ferramenta recusou um campo (nome curto, tipo inválido, quantidade inválida).",
      "o_que_fazer": "Leia o campo citado, explique o que está errado com um exemplo correto, corrija e envie de novo."},
@@ -178,10 +178,10 @@ SE_ALGO_DER_ERRADO = [
                     "(ex.: servico \"Gmail\", tipo \"login\", quantidade \"variavel\") e peça para a pessoa cadastrar o "
                     "valor no cofre do OpenBot ou do GrokBot."},
     {"problema": "O bot está pausado ou arquivado (erro 403).",
-     "o_que_fazer": "Só um administrador reativa, em Fóton > Bots. Avise a pessoa e pare de tentar."},
+     "o_que_fazer": "Só um administrador reativa, em Fóton > Agentes. Avise a pessoa e pare de tentar."},
     {"problema": "A busca não encontra nada.",
      "o_que_fazer": "O bot só enxerga o que foi marcado no cadastro. Veja o que ele consome em meu_bot e, se faltar algo, "
-                    "peça ao responsável para marcar em Fóton > Bots > Editar cadastro."},
+                    "peça ao responsável para marcar em Fóton > Agentes > Editar cadastro."},
 ]
 
 FERRAMENTA_CERTA = (
@@ -203,7 +203,7 @@ COMO_CRIAR_BOTS = {
         "ele é aprovado na hora e a resposta traz a URL; configure o agente com ela SEM mostrar no chat. Nos outros casos "
         "ele fica aguardando aprovação.",
         "4. Explique o resultado em português simples: aprovado (e o que falta configurar) ou aguardando (um administrador "
-        "aprova em Fóton > Bots; depois a pessoa copia a URL e a coloca no agente).",
+        "aprova em Fóton > Agentes; depois a pessoa copia a URL e a coloca no agente).",
         "5. Se a submissão for recusada, siga o campo o_que_fazer da resposta, corrija e tente de novo.",
     ],
     "exemplo": {"nome": "Leitor Financeiro", "descricao": "Resume os e-mails do financeiro",
@@ -250,7 +250,7 @@ opções para ela escolher e siga adiante. Nunca peça nem aceite senha, chave o
 2. Só com o "sim": crie o agente no seu próprio serviço (OpenBot ou GrokBot) com permissões mínimas (só a pasta de
    trabalho e as ferramentas necessárias) e submeta ao portal com a ferramenta submeter_bot.
 3. Explique o resultado em palavras simples. Aguardando aprovação: "Um administrador abre o portal do Fóton >
-   Bots e clica em Aprovar; depois você recebe a URL do bot." Aprovado na hora: coloque a URL na configuração do
+   Agentes e clica em Aprovar; depois você recebe a URL do bot." Aprovado na hora: coloque a URL na configuração do
    agente sem mostrá-la no chat.
 4. Se a ferramenta recusar, leia o_que_fazer e o exemplo da resposta, explique à pessoa e refaça corrigido.
 """
@@ -652,7 +652,7 @@ def registrar_proposta(base, cadastro: dict, *, titulo: Any, descricao: Any, def
                              "Para criar uma rotina ou documento no cofre, use propor_documento."}
         return {"id": pid, "situacao": "pendente", "versao": None, "automatica": False,
                 "aviso": f"Mesmo sendo bot admin, mudanças em {', '.join(fora)} esperam a aprovação de uma pessoa no portal. "
-                         "Avise a pessoa para abrir Fóton > Bots > o bot e aprovar a proposta."}
+                         "Avise a pessoa para abrir Fóton > Agentes > o bot e aprovar a proposta."}
     return {"id": pid, "situacao": "pendente", "versao": None, "automatica": False}
 
 

@@ -156,14 +156,6 @@ details summary{cursor:pointer;font-weight:600}
 .sk .row{margin-top:auto}
 
 /* agentes */
-.ag{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
-.agc{overflow:hidden;display:flex;flex-direction:column}
-.agc>svg{display:block;width:100%;aspect-ratio:4/3.4;background:#0b0e14}
-.agc .b{padding:16px;display:flex;flex-direction:column;gap:8px;flex:1}
-.agc .role{font:500 12px var(--mo);color:var(--am)}
-.agc h3{font-size:22px}
-.agc p{font-size:14px;color:var(--tx)}
-.agc .row{margin-top:auto;padding-top:6px}
 .bars{display:flex;flex-direction:column;gap:10px;padding:18px}
 .bars .r{display:grid;grid-template-columns:150px minmax(0,1fr) 90px;gap:12px;align-items:center;font-size:13.5px}
 .bars .t{height:12px;border-radius:6px;background:var(--gr2);overflow:hidden}

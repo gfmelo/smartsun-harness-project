@@ -39,6 +39,7 @@ from starlette.staticfiles import StaticFiles
 
 from .base import STATUS_APROVADO, STATUS_PENDENTE, STATUS_REJEITADO, Base, normalizar
 from . import catalogo
+from . import permissoes as perm
 from .base_bots import CLIENTES_BOT, SITUACOES_BOT, TIPOS_BOT
 from .config import Bot, Config
 
@@ -198,7 +199,7 @@ O cofre desta skill é fixo: `{cofre}`. Hierarquia: cofre > setor > atribuição
 - Autenticação: OAuth 2.1, Authorization Code com PKCE (S256), cliente público sem segredo.
 - Metadados (o cliente descobre sozinho): `{base_url}/.well-known/oauth-protected-resource/mcp` e `{base_url}/.well-known/oauth-authorization-server`.
 - Sem token, `/mcp` responde 401 com o endereço desses metadados. É assim que o cliente sabe que precisa autenticar.
-- Desde a v0.5, só **bots cadastrados no portal do Fóton** (aba Bots) usam o MCP: pela URL do bot (`.../b/<token>/mcp`) ou por OAuth de um aplicativo que o admin vinculou a um bot. Uma conexão OAuth sem bot vinculado recebe 401.
+- Desde a v0.5, só **bots cadastrados no portal do Fóton** (aba Agentes) usam o MCP: pela URL do bot (`.../b/<token>/mcp`) ou por OAuth de um aplicativo que o admin vinculou a um bot. Uma conexão OAuth sem bot vinculado recebe 401.
 
 ### Fluxo de autenticação
 
@@ -296,7 +297,8 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         if not s:
             return None
         u = base.usuario(s["email"]) or {}
-        return {**s, "papel": u.get("papel", "membro"), "acesso": u.get("acesso")}
+        return {**s, "papel": u.get("papel", "membro"), "acesso": u.get("acesso"),
+                "permissoes": u.get("permissoes"), "ativo": u.get("ativo", False)}
 
     def _pode(usuario: dict, cofre: str | None) -> bool:
         return usuario["cofres"] is None or (cofre is not None and cofre in usuario["cofres"])
@@ -340,14 +342,23 @@ def criar_portal(config: Config, base: Base) -> Starlette:
             return await autenticado(req, fn)
         return rota
 
-    def so_admin(fn):
-        async def rota(req: Request):
-            async def checar(req: Request, usuario: dict):
-                if usuario.get("papel") != "admin":
-                    return _erro("só administradores", 403)
-                return await fn(req, usuario)
-            return await autenticado(req, checar)
-        return rota
+    def exige(*perms: str, alguma: bool = False):
+        """Rota protegida que pede permissões do cadastro da pessoa (v0.9). Admin passa sempre.
+        alguma=True: basta uma das permissões; senão, todas."""
+        def decorar(fn):
+            async def rota(req: Request):
+                async def checar(req: Request, usuario: dict):
+                    ef = perm.efetivas(usuario)
+                    ok = any(p in ef for p in perms) if alguma else all(p in ef for p in perms)
+                    if not ok:
+                        return _erro("sem permissão para esta área: peça a um administrador", 403)
+                    return await fn(req, usuario)
+                return await autenticado(req, checar)
+            return rota
+        return decorar
+
+    def _tem(usuario: dict, *perms: str) -> bool:
+        return perm.tem(usuario, *perms)
 
     async def _corpo(req: Request) -> dict | None:
         """Corpo JSON das rotas que alteram algo (formulário de outro site não passa)."""
@@ -402,8 +413,10 @@ def criar_portal(config: Config, base: Base) -> Starlette:
     # ---- leitura
     async def eu(req: Request, usuario: dict):
         cofres = await run_in_threadpool(_cofres_visiveis, usuario)
+        ef = perm.efetivas(usuario)
         return _json({"nome": usuario["nome"], "email": usuario["email"], "papel": usuario.get("papel", "membro"),
-                      "acesso": usuario.get("acesso"), "cofres": cofres, "mcp_url": _mcp_url(req)})
+                      "acesso": usuario.get("acesso"), "permissoes": [p for p in perm.TODAS if p in ef],
+                      "cofres": cofres, "mcp_url": _mcp_url(req)})
 
     def _mapa(cofre: str) -> dict:
         rot = _rotulos()
@@ -456,6 +469,8 @@ def criar_portal(config: Config, base: Base) -> Starlette:
     async def revisao_listar(req: Request, usuario: dict):
         """Rotinas e aprendizados que bots propuseram e ainda esperam uma pessoa (só administradores)."""
         docs = await run_in_threadpool(lambda: base.listar(status=STATUS_PENDENTE))
+        escopo = _leitor(usuario)
+        docs = [d for d in docs if escopo.pode_gravar(d.cofre, d.setor, d.atribuicao)]
         rot = _rotulos()
         return _json([{
             "id": d.id, "titulo": d.titulo, "origem": d.origem, "autor": d.autor, "cofre": d.cofre,
@@ -475,6 +490,8 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         achado = await run_in_threadpool(base.obter, doc_id)
         if not achado or achado[0].status != STATUS_PENDENTE or achado[0].origem == "documento":
             return _erro("este documento não está aguardando revisão", 409)
+        if not _leitor(usuario).pode_gravar(achado[0].cofre, achado[0].setor, achado[0].atribuicao):
+            return _erro("este documento está fora dos seus cofres, setores e atribuições", 403)
         aprovar = d["aprovar"]
         motivo = str(d.get("motivo") or "").strip()[:500]
         await run_in_threadpool(base.definir_status, doc_id, STATUS_APROVADO if aprovar else STATUS_REJEITADO)
@@ -588,7 +605,31 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         return saida
 
     def _publico(u: dict) -> dict:
-        return {k: u.get(k) for k in ("email", "nome", "papel", "acesso", "cofres", "ativo", "criado_em")}
+        return {k: u.get(k) for k in ("email", "nome", "papel", "acesso", "cofres", "permissoes",
+                                      "permissoes_efetivas", "ativo", "criado_em")}
+
+    def _acesso_cabe(dentro: list | None, fora: list | None) -> bool:
+        """True se o acesso `fora` está todo contido em `dentro` (None = tudo)."""
+        if dentro is None:
+            return True
+        if fora is None:
+            return False
+        return all(any(a["cofre"] == b["cofre"] and (b.get("setor") is None or b.get("setor") == a.get("setor"))
+                       and (b.get("atribuicao") is None or b.get("atribuicao") == a.get("atribuicao"))
+                       for b in dentro) for a in fora)
+
+    def _sem_escalar(editor: dict, alvo: dict) -> str | None:
+        """Quem gerencia usuários sem ser admin não mexe em admin, não promove ninguém e não dá (nem
+        assume, trocando a senha) mais permissões ou acesso do que tem. Devolve o motivo da recusa."""
+        if editor.get("papel") == "admin":
+            return None
+        if alvo.get("papel") == "admin":
+            return "só administradores criam, editam ou promovem administradores"
+        if not perm.efetivas({**alvo, "ativo": True}) <= perm.efetivas(editor):
+            return "você não pode dar a alguém uma permissão que você não tem"
+        if not _acesso_cabe(editor.get("acesso"), alvo.get("acesso")):
+            return "você não pode dar acesso a cofres, setores ou atribuições fora dos seus"
+        return None
 
     def _admins_ativos(excluir: str | None = None) -> int:
         return sum(1 for u in base.usuarios() if u["papel"] == "admin" and u["ativo"] and u["email"] != excluir)
@@ -618,11 +659,17 @@ def criar_portal(config: Config, base: Base) -> Starlette:
             return _erro("já existe um usuário com este e-mail", 409)
         try:
             acesso = _acesso(d.get("acesso", []))
+            permissoes = perm.normalizar(d.get("permissoes"))
         except ValueError as e:
             return _erro(str(e), 400)
+        recusa = _sem_escalar(usuario, {"papel": papel, "acesso": acesso, "permissoes": permissoes})
+        if recusa:
+            return _erro(recusa, 403)
         h = await run_in_threadpool(hash_senha, senha)
-        await run_in_threadpool(lambda: base.salvar_usuario(email, nome, h, acesso=acesso, papel=papel))
-        await run_in_threadpool(base.auditar, usuario["email"], "usuario.criar", email, {"papel": papel, "acesso": acesso})
+        await run_in_threadpool(lambda: base.salvar_usuario(email, nome, h, acesso=acesso, papel=papel,
+                                                            permissoes=permissoes))
+        await run_in_threadpool(base.auditar, usuario["email"], "usuario.criar", email,
+                                {"papel": papel, "acesso": acesso, "permissoes": permissoes})
         return _json(_publico(base.usuario(email)), 201)
 
     async def admin_editar_usuario(req: Request, usuario: dict):
@@ -647,8 +694,19 @@ def criar_portal(config: Config, base: Base) -> Starlette:
                 mud["acesso"] = _acesso(d["acesso"])
             except ValueError as e:
                 return _erro(str(e), 400)
+        if "permissoes" in d:
+            try:
+                mud["permissoes"] = perm.normalizar(d["permissoes"])
+            except ValueError as e:
+                return _erro(str(e), 400)
         if "ativo" in d:
             mud["ativo"] = bool(d["ativo"])
+        if usuario.get("papel") != "admin":
+            # o alvo como está e como ficaria: nenhum dos dois pode passar do que o editor tem
+            depois = {**alvo, **{k: v for k, v in mud.items() if k in ("papel", "acesso", "permissoes")}}
+            recusa = _sem_escalar(usuario, alvo) or _sem_escalar(usuario, depois)
+            if recusa:
+                return _erro(recusa, 403)
         perde_admin = alvo["papel"] == "admin" and (mud.get("papel", "admin") != "admin" or mud.get("ativo") is False)
         if perde_admin and not await run_in_threadpool(_admins_ativos, email):
             return _erro("o Fóton precisa de pelo menos um administrador ativo", 409)
@@ -730,6 +788,9 @@ def criar_portal(config: Config, base: Base) -> Starlette:
                 for st in m["setores"] if st["setor"]]})
         return saida
 
+    async def admin_permissoes(req: Request, usuario: dict):
+        return _json(perm.catalogo())
+
     async def admin_estrutura(req: Request, usuario: dict):
         return _json(await run_in_threadpool(_estrutura_completa))
 
@@ -749,18 +810,25 @@ def criar_portal(config: Config, base: Base) -> Starlette:
                   "atualizado_em", "ultimo_acesso", "ultimo_hash", "ultima_situacao", "ultima_mensagem")
         return {k: b.get(k) for k in campos}
 
-    def _meu_bot(req: Request, usuario: dict) -> tuple[dict | None, JSONResponse | None]:
+    def _ve_todos_bots(usuario: dict) -> bool:
+        return usuario.get("papel") == "admin" or _tem(usuario, "bots_aprovar")
+
+    def _meu_bot(req: Request, usuario: dict, todos: bool = False) -> tuple[dict | None, JSONResponse | None]:
+        """O bot da rota, se a pessoa é dona ou admin. todos=True: também quem aprova propostas de bots
+        (só para ler e decidir; editar o cadastro de bot alheio continua só com o admin)."""
         try:
             bot_id = int(req.path_params["id"])
         except ValueError:
             return None, _erro("bot não encontrado", 404)
         b = base.bot(bot_id)
-        if not b or (usuario.get("papel") != "admin" and b["dono"] != usuario["email"]):
+        pode = usuario.get("papel") == "admin" or b is not None and (
+            b["dono"] == usuario["email"] or (todos and _ve_todos_bots(usuario)))
+        if not b or not pode:
             return None, _erro("bot não encontrado", 404)
         return b, None
 
     async def bots_listar(req: Request, usuario: dict):
-        dono = None if usuario.get("papel") == "admin" else usuario["email"]
+        dono = None if _ve_todos_bots(usuario) else usuario["email"]
         lista = await run_in_threadpool(lambda: base.bots(dono))
         pend = await run_in_threadpool(lambda: base.propostas_bot(donos=dono, situacao="pendente", limite=1000))
         n: dict[int, int] = {}
@@ -834,7 +902,7 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         return _json(_bot_publico(b) | {"url": _url_bot(req, token)}, 201)
 
     async def bots_ver(req: Request, usuario: dict):
-        b, erro = await run_in_threadpool(_meu_bot, req, usuario)
+        b, erro = await run_in_threadpool(_meu_bot, req, usuario, True)
         if erro:
             return erro
         versoes = await run_in_threadpool(base.bot_versoes, b["id"])
@@ -875,7 +943,7 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         return _json(_bot_publico(await run_in_threadpool(base.bot, b["id"])))
 
     async def bots_definicao(req: Request, usuario: dict):
-        """Admin publica direto; as demais pessoas viram proposta para o admin aprovar."""
+        """Admin (ou quem aprova propostas de bots) publica direto; as demais pessoas viram proposta."""
         b, erro = await run_in_threadpool(_meu_bot, req, usuario)
         if erro:
             return erro
@@ -887,7 +955,7 @@ def criar_portal(config: Config, base: Base) -> Starlette:
             definicao = catalogo.validar_definicao(d.get("definicao"))
         except ValueError as e:
             return _erro(str(e), 400)
-        if usuario.get("papel") == "admin":
+        if _ve_todos_bots(usuario):
             n = await run_in_threadpool(lambda: base.publicar_versao_bot(b["id"], definicao, usuario["email"], "portal",
                                                                           nota or "Editado no portal"))
             await run_in_threadpool(base.auditar, usuario["email"], "bot.versao.publicar", f"bot:{b['chave']}", {"versao": n})
@@ -912,9 +980,7 @@ def criar_portal(config: Config, base: Base) -> Starlette:
 
     async def bots_aprovar(req: Request, usuario: dict):
         """Admin aprova o cadastro feito por um bot: o bot passa a existir e a URL é gerada agora."""
-        if usuario.get("papel") != "admin":
-            return _erro("só administradores", 403)
-        b, erro = await run_in_threadpool(_meu_bot, req, usuario)
+        b, erro = await run_in_threadpool(_meu_bot, req, usuario, True)
         if erro:
             return erro
         if b["situacao"] != "aguardando":
@@ -926,9 +992,7 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         return _json({"url": _url_bot(req, token)})
 
     async def bots_recusar(req: Request, usuario: dict):
-        if usuario.get("papel") != "admin":
-            return _erro("só administradores", 403)
-        b, erro = await run_in_threadpool(_meu_bot, req, usuario)
+        b, erro = await run_in_threadpool(_meu_bot, req, usuario, True)
         if erro:
             return erro
         if b["situacao"] != "aguardando":
@@ -941,8 +1005,6 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         return _json(await run_in_threadpool(catalogo.skills_padrao, base))
 
     async def skills_padrao_salvar(req: Request, usuario: dict):
-        if usuario.get("papel") != "admin":
-            return _erro("só administradores", 403)
         nome = req.path_params["nome"]
         if nome not in catalogo.SKILLS_PADRAO:
             return _erro("skill padrão não encontrada", 404)
@@ -958,8 +1020,6 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         return _json({"ok": True})
 
     async def skills_padrao_restaurar(req: Request, usuario: dict):
-        if usuario.get("papel") != "admin":
-            return _erro("só administradores", 403)
         nome = req.path_params["nome"]
         await run_in_threadpool(base.restaurar_skill_padrao, nome)
         await run_in_threadpool(base.auditar, usuario["email"], "bot.skill_padrao.restaurar", f"skill:{nome}", None)
@@ -974,9 +1034,7 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         return _json({"ok": True})
 
     async def bots_reverter(req: Request, usuario: dict):
-        if usuario.get("papel") != "admin":
-            return _erro("só administradores", 403)
-        b, erro = await run_in_threadpool(_meu_bot, req, usuario)
+        b, erro = await run_in_threadpool(_meu_bot, req, usuario, True)
         if erro:
             return erro
         d = await _corpo(req) or {}
@@ -989,7 +1047,7 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         return _json({"versao": n})
 
     async def bots_versao(req: Request, usuario: dict):
-        b, erro = await run_in_threadpool(_meu_bot, req, usuario)
+        b, erro = await run_in_threadpool(_meu_bot, req, usuario, True)
         if erro:
             return erro
         try:
@@ -999,7 +1057,7 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         return _json(v) if v else _erro("versão não encontrada", 404)
 
     async def bots_previa(req: Request, usuario: dict):
-        b, erro = await run_in_threadpool(_meu_bot, req, usuario)
+        b, erro = await run_in_threadpool(_meu_bot, req, usuario, True)
         if erro:
             return erro
         leitor = await run_in_threadpool(catalogo.bot_do_cadastro, base, {**b, "situacao": "ativo"})
@@ -1012,7 +1070,7 @@ def criar_portal(config: Config, base: Base) -> Starlette:
             return _erro(str(e), 400)
 
     async def propostas_listar(req: Request, usuario: dict):
-        dono = None if usuario.get("papel") == "admin" else usuario["email"]
+        dono = None if _ve_todos_bots(usuario) else usuario["email"]
         situacao = req.query_params.get("situacao") or None
         return _json(await run_in_threadpool(lambda: base.propostas_bot(donos=dono, situacao=situacao)))
 
@@ -1074,45 +1132,46 @@ def criar_portal(config: Config, base: Base) -> Starlette:
         Route("/api/v1/sessao", entrar, methods=["POST"]),
         Route("/api/v1/sessao", sair, methods=["DELETE"]),
         Route("/api/v1/eu", protegido(eu)),
-        Route("/api/v1/mapa", protegido(mapa)),
-        Route("/api/v1/documentos/{id}", protegido(documento)),
-        Route("/api/v1/busca", protegido(busca)),
-        Route("/api/v1/skill", protegido(skill)),
-        Route("/api/v1/oauth/pedido", protegido(oauth_pedido), methods=["GET"]),
-        Route("/api/v1/oauth/decidir", protegido(oauth_decidir), methods=["POST"]),
-        Route("/api/v1/conexoes", protegido(minhas_conexoes), methods=["GET"]),
+        Route("/api/v1/mapa", exige("mapa")(mapa)),
+        Route("/api/v1/documentos/{id}", exige("mapa")(documento)),
+        Route("/api/v1/busca", exige("mapa")(busca)),
+        Route("/api/v1/skill", exige("documentacao")(skill)),
+        Route("/api/v1/oauth/pedido", exige("conexoes")(oauth_pedido), methods=["GET"]),
+        Route("/api/v1/oauth/decidir", exige("conexoes")(oauth_decidir), methods=["POST"]),
+        Route("/api/v1/conexoes", exige("conexoes")(minhas_conexoes), methods=["GET"]),
         Route("/api/v1/conexoes/{id}", protegido(revogar_minha_conexao), methods=["DELETE"]),
-        Route("/api/v1/revisao", so_admin(revisao_listar), methods=["GET"]),
-        Route("/api/v1/revisao/{id}/decidir", so_admin(revisao_decidir), methods=["POST"]),
-        Route("/api/v1/admin/usuarios", so_admin(admin_usuarios), methods=["GET"]),
-        Route("/api/v1/admin/usuarios", so_admin(admin_criar_usuario), methods=["POST"]),
-        Route("/api/v1/admin/usuarios/{email}", so_admin(admin_editar_usuario), methods=["PATCH"]),
-        Route("/api/v1/admin/conexoes", so_admin(admin_conexoes), methods=["GET"]),
-        Route("/api/v1/admin/conexoes/{id}", so_admin(admin_revogar_conexao), methods=["DELETE"]),
-        Route("/api/v1/admin/clientes", so_admin(admin_clientes), methods=["GET"]),
-        Route("/api/v1/admin/clientes", so_admin(admin_salvar_cliente), methods=["POST"]),
-        Route("/api/v1/admin/clientes/{id}/aprovar", so_admin(admin_aprovar_cliente), methods=["POST"]),
-        Route("/api/v1/admin/clientes/{id}/desativar", so_admin(admin_desativar_cliente), methods=["POST"]),
-        Route("/api/v1/admin/auditoria", so_admin(admin_auditoria), methods=["GET"]),
-        Route("/api/v1/admin/estrutura", so_admin(admin_estrutura), methods=["GET"]),
-        Route("/api/v1/nos", protegido(nos)),
-        Route("/api/v1/bots", protegido(bots_listar), methods=["GET"]),
-        Route("/api/v1/bots", protegido(bots_criar), methods=["POST"]),
-        Route("/api/v1/bots/{id}", protegido(bots_ver), methods=["GET"]),
-        Route("/api/v1/bots/{id}", protegido(bots_editar), methods=["PATCH"]),
-        Route("/api/v1/bots/{id}/definicao", protegido(bots_definicao), methods=["POST"]),
-        Route("/api/v1/bots/{id}/url", protegido(bots_nova_url), methods=["POST"]),
-        Route("/api/v1/bots/{id}/url", protegido(bots_revogar_url), methods=["DELETE"]),
-        Route("/api/v1/skills-padrao", protegido(skills_padrao_listar), methods=["GET"]),
-        Route("/api/v1/skills-padrao/{nome}", protegido(skills_padrao_salvar), methods=["PUT"]),
-        Route("/api/v1/skills-padrao/{nome}", protegido(skills_padrao_restaurar), methods=["DELETE"]),
-        Route("/api/v1/bots/{id}/aprovar", protegido(bots_aprovar), methods=["POST"]),
-        Route("/api/v1/bots/{id}/recusar", protegido(bots_recusar), methods=["POST"]),
-        Route("/api/v1/bots/{id}/reverter", protegido(bots_reverter), methods=["POST"]),
-        Route("/api/v1/bots/{id}/versoes/{n}", protegido(bots_versao), methods=["GET"]),
-        Route("/api/v1/bots/{id}/previa", protegido(bots_previa), methods=["GET"]),
-        Route("/api/v1/propostas", protegido(propostas_listar), methods=["GET"]),
-        Route("/api/v1/propostas/{id}/decidir", so_admin(propostas_decidir), methods=["POST"]),
+        Route("/api/v1/revisao", exige("revisao")(revisao_listar), methods=["GET"]),
+        Route("/api/v1/revisao/{id}/decidir", exige("revisao")(revisao_decidir), methods=["POST"]),
+        Route("/api/v1/admin/usuarios", exige("usuarios")(admin_usuarios), methods=["GET"]),
+        Route("/api/v1/admin/usuarios", exige("usuarios")(admin_criar_usuario), methods=["POST"]),
+        Route("/api/v1/admin/usuarios/{email}", exige("usuarios")(admin_editar_usuario), methods=["PATCH"]),
+        Route("/api/v1/admin/conexoes", exige("aplicativos")(admin_conexoes), methods=["GET"]),
+        Route("/api/v1/admin/conexoes/{id}", exige("aplicativos")(admin_revogar_conexao), methods=["DELETE"]),
+        Route("/api/v1/admin/clientes", exige("aplicativos")(admin_clientes), methods=["GET"]),
+        Route("/api/v1/admin/clientes", exige("aplicativos")(admin_salvar_cliente), methods=["POST"]),
+        Route("/api/v1/admin/clientes/{id}/aprovar", exige("aplicativos")(admin_aprovar_cliente), methods=["POST"]),
+        Route("/api/v1/admin/clientes/{id}/desativar", exige("aplicativos")(admin_desativar_cliente), methods=["POST"]),
+        Route("/api/v1/admin/auditoria", exige("auditoria")(admin_auditoria), methods=["GET"]),
+        Route("/api/v1/admin/permissoes", exige("usuarios")(admin_permissoes), methods=["GET"]),
+        Route("/api/v1/admin/estrutura", exige("usuarios")(admin_estrutura), methods=["GET"]),
+        Route("/api/v1/nos", exige("mapa", "bots_editar", "bots_criar", alguma=True)(nos)),
+        Route("/api/v1/bots", exige("bots_ver")(bots_listar), methods=["GET"]),
+        Route("/api/v1/bots", exige("bots_criar")(bots_criar), methods=["POST"]),
+        Route("/api/v1/bots/{id}", exige("bots_ver")(bots_ver), methods=["GET"]),
+        Route("/api/v1/bots/{id}", exige("bots_editar")(bots_editar), methods=["PATCH"]),
+        Route("/api/v1/bots/{id}/definicao", exige("bots_editar")(bots_definicao), methods=["POST"]),
+        Route("/api/v1/bots/{id}/url", exige("bots_editar")(bots_nova_url), methods=["POST"]),
+        Route("/api/v1/bots/{id}/url", exige("bots_editar")(bots_revogar_url), methods=["DELETE"]),
+        Route("/api/v1/skills-padrao", exige("bots_ver", "documentacao", alguma=True)(skills_padrao_listar), methods=["GET"]),
+        Route("/api/v1/skills-padrao/{nome}", exige("skills_padrao")(skills_padrao_salvar), methods=["PUT"]),
+        Route("/api/v1/skills-padrao/{nome}", exige("skills_padrao")(skills_padrao_restaurar), methods=["DELETE"]),
+        Route("/api/v1/bots/{id}/aprovar", exige("bots_aprovar", "bots_criar")(bots_aprovar), methods=["POST"]),
+        Route("/api/v1/bots/{id}/recusar", exige("bots_aprovar")(bots_recusar), methods=["POST"]),
+        Route("/api/v1/bots/{id}/reverter", exige("bots_aprovar")(bots_reverter), methods=["POST"]),
+        Route("/api/v1/bots/{id}/versoes/{n}", exige("bots_ver")(bots_versao), methods=["GET"]),
+        Route("/api/v1/bots/{id}/previa", exige("bots_ver")(bots_previa), methods=["GET"]),
+        Route("/api/v1/propostas", exige("bots_ver")(propostas_listar), methods=["GET"]),
+        Route("/api/v1/propostas/{id}/decidir", exige("bots_aprovar")(propostas_decidir), methods=["POST"]),
         Route("/portal/autorizar", autorizar),
         Mount("/portal", StaticFiles(directory=WEB), name="portal"),
     ]

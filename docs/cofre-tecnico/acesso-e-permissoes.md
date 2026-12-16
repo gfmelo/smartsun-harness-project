@@ -3,9 +3,9 @@ id: acesso-e-permissoes
 titulo: Acesso e permissões
 tipo: referencia
 status: publicado
-versao_foton: "0.5"
-atualizado_em: "2026-12-14"
-fontes: [src/foton/config.py, src/foton/base.py, src/foton/portal.py, src/foton/servidor.py, deploy/estrutura.exemplo.yaml]
+versao_foton: "0.9"
+atualizado_em: "2026-12-16"
+fontes: [src/foton/config.py, src/foton/base.py, src/foton/permissoes.py, src/foton/portal.py, src/foton/servidor.py, src/foton/oauth.py, deploy/estrutura.exemplo.yaml]
 relacionados: [ferramentas-mcp, fluxo-oauth, portal-web, glossario]
 tags: [acesso, permissoes, hierarquia, papeis]
 ---
@@ -41,10 +41,47 @@ Chaves sempre normalizadas: minúsculas, sem acento, com hífen.
 | Papel | O que pode |
 |---|---|
 | `admin` | vê todos os cofres (o `acesso` é ignorado), gerencia usuários, clientes OAuth, conexões e auditoria. Seus bots gravam em qualquer lugar |
-| `membro` | vê o que o `acesso` libera; gerencia só as próprias conexões |
+| `membro` | vê o que o `acesso` libera e usa só as áreas das suas permissões (abaixo) |
 
 O primeiro usuário criado vira admin. O sistema não deixa remover, desativar ou
 rebaixar o último admin ativo.
+
+## Permissões por área (v0.9)
+
+Pedido do Glaucio (16/dez/2026): fechar o gap de membro criando bot e ter uma flag por área do
+sistema no cadastro do usuário. Ver [ADR 0013](decisoes/0013-permissoes-por-area.md).
+O código está em `src/foton/permissoes.py`; a coluna é `usuarios.permissoes` (JSON).
+
+| Chave | No portal | Padrão de membro |
+|---|---|---|
+| `mapa` | Mapa e busca (mapa, documentos, busca) | sim |
+| `documentacao` | SKILL.md e documentação (abas Skills e Docs) | sim |
+| `conexoes` | Conexões OAuth (consentimento, Minhas conexões e uso do token OAuth no MCP) | sim |
+| `bots_ver` | Ver agentes (os próprios, versões, propostas) | sim |
+| `bots_editar` | Editar agentes (cadastro, propor mudança, trocar/revogar URL dos próprios) | sim |
+| `bots_criar` | Criar agentes (portal e `submeter_bot` do MCP) | **não** |
+| `bots_aprovar` | Aprovar propostas de agentes (vê todos os bots, decide propostas, reverte; aprovar bot aguardando também pede `bots_criar`) | não |
+| `revisao` | Revisar rotinas e aprendizados, só dentro do `acesso` de gravação da pessoa | não |
+| `usuarios` | Usuários (lista, cria e edita) | não |
+| `aplicativos` | Aplicativos OAuth e conexões de todos | não |
+| `auditoria` | Registro de auditoria | não |
+| `skills_padrao` | Ajustar as skills padrão | não |
+
+Regras:
+
+- `admin` tem todas, sempre; usuário desativado não tem nenhuma.
+- `permissoes = NULL` quer dizer "padrão de membro". Bancos antigos ganham a coluna vazia, então
+  os membros existentes perdem só `bots_criar`.
+- `bots_editar`, `bots_criar` e `bots_aprovar` trazem `bots_ver` junto.
+- Cada rota do portal usa `exige(...)` em `portal.py`; o JavaScript só esconde o que a pessoa não usa.
+- Sempre liberados com login: `/api/v1/eu`, sair e revogar a própria conexão.
+- Quem tem `usuarios` sem ser admin não cria, edita nem promove admin; não dá permissão que não
+  tem; não dá `acesso` fora do seu; e não edita (nem troca a senha de) quem tem mais que ele.
+- Tirar `conexoes` faz o MCP recusar na hora os tokens OAuth da pessoa (`mcp.recusado` na auditoria).
+- Tipo de bot `admin` e vínculo de aplicativo OAuth a bot continuam só com papel `admin`.
+
+CLI: `foton usuario permissoes` lista as chaves; `foton usuario editar <email> --permissoes mapa,bots_ver,bots_criar`
+(ou `--permissoes padrao`); `foton usuario listar` mostra as efetivas.
 
 ## Regra de leitura e gravação
 

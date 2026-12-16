@@ -1,7 +1,7 @@
 # Portal web do Fóton
 
 Interface para pessoas, no mesmo processo do servidor MCP. Estrutura inspirada no
-Brainiac (login, escolha de cofre, abas Mapa, Skills, Agentes e Docs) com a
+Brainiac (login, escolha de cofre, abas Mapa, Skills, Docs e Agentes) com a
 identidade visual do Fóton.
 
 | Endereço | Quem usa | Credencial |
@@ -88,7 +88,7 @@ estrutura real da empresa fica na VPS, fora deste repositório público.
 ## Suposições a confirmar
 
 1. Contas criadas por um administrador (portal ou CLI). Sem cadastro aberto e sem login Google/Microsoft.
-2. Nomes dos agentes (Lúmen, Prisma, Zênite) são sugestões; a aba Agentes ainda é só vitrine.
-3. Aba Custos: o servidor ainda não mede uso por bot.
+2. A aba Agentes é o catálogo de bots (v0.9); a vitrine Lúmen, Prisma e Zênite e a aba Custos saíram.
+3. Cada área do portal depende das permissões do usuário (v0.9): ver docs/cofre-tecnico/acesso-e-permissoes.md.
 4. Skills por atribuição: ainda não há catálogo; a skill do cofre cobre todas.
 5. Aprovar e rejeitar aprendizados continua pela CLI; o portal só mostra os pendentes.

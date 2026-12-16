@@ -169,7 +169,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--nome")
     s.add_argument("--papel", choices=["admin", "membro"])
     s.add_argument("--acesso", help='escopos separados por vírgula; "todos" libera tudo')
+    s.add_argument("--permissoes", help='áreas separadas por vírgula (ex.: mapa,bots_ver,bots_criar); '
+                                        '"padrao" volta ao padrão de membro. Ver: foton usuario permissoes')
     us.add_parser("listar")
+    us.add_parser("permissoes", help="lista as permissões por área e o padrão de membro")
     s = us.add_parser("desativar", help="bloqueia a conta, encerra as sessões e invalida as conexões OAuth")
     s.add_argument("email")
 
@@ -305,7 +308,14 @@ def main(argv: list[str] | None = None) -> int:
                 kw["papel"] = a.papel
             if a.acesso:
                 kw["acesso"] = None if a.acesso.strip() == "todos" else [x.strip() for x in a.acesso.split(",")]
-            ok = base.atualizar_usuario(a.email, **kw)
+            if a.permissoes:
+                kw["permissoes"] = None if a.permissoes.strip() == "padrao" else [
+                    x.strip() for x in a.permissoes.split(",") if x.strip()]
+            try:
+                ok = base.atualizar_usuario(a.email, **kw)
+            except ValueError as e:
+                print(e, file=sys.stderr)
+                return 1
             if ok:
                 base.auditar("cli", "usuario.editar", a.email, {k: v for k, v in kw.items()})
             print("ok" if ok else "não encontrado")
@@ -316,6 +326,12 @@ def main(argv: list[str] | None = None) -> int:
                     "/".join(x for x in (e["cofre"], e.get("setor"), e.get("atribuicao")) if x) for e in us_["acesso"])
                 print(f"{us_['email']:<35} {us_['papel']:<7} {'ativo' if us_['ativo'] else 'inativo':<8} "
                       f"{esc:<45} {us_['nome']}")
+                print(f"{'':<35} permissões: {','.join(us_['permissoes_efetivas']) or 'nenhuma'}")
+        elif a.acao == "permissoes":
+            from . import permissoes
+
+            for c in permissoes.catalogo():
+                print(f"{c['chave']:<14} {'padrão' if c['padrao_membro'] else '':<7} {c['nome']}: {c['descricao']}")
         elif a.acao == "desativar":
             ok = base.desativar_usuario(a.email)
             print("ok" if ok else "não encontrado")

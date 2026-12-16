@@ -13,6 +13,7 @@ from foton.base import Base
 from foton.catalogo import REGRA_DE_OURO, validar_definicao
 from foton.config import Config, ler_tokens
 from foton.embeddings import HashEmbedder
+from foton.permissoes import PADRAO_MEMBRO
 from foton.portal import hash_senha
 from foton.servidor import criar_app_http
 from foton.trechos import dividir
@@ -35,8 +36,10 @@ def ambiente(tmp_path: Path):
         docs[titulo], _ = base.salvar_documento(caminho=caminho, titulo=titulo, conteudo=md, trechos=dividir(md),
                                                 cofre=cofre, setor=setor, atribuicao=atr)
     base.salvar_usuario("adm@exemplo.com", "Adm", hash_senha("senha-admin-123"), papel="admin")
+    # v0.9: membro só cria bot com a permissão "bots_criar" dada pelo admin (a Ana recebeu)
     base.salvar_usuario("ana@exemplo.com", "Ana", hash_senha("senha-forte-123"),
-                        acesso=["administrativo/financeiro/contas-a-pagar"])
+                        acesso=["administrativo/financeiro/contas-a-pagar"],
+                        permissoes=[*PADRAO_MEMBRO, "bots_criar"])
     config = Config(modelo_embeddings="hash", url_publica="https://foton.teste", hosts_permitidos=["foton.teste"],
                     tokens=ler_tokens("legado:tok-legado"))
     with TestClient(criar_app_http(config, base), base_url="https://foton.teste") as cliente:

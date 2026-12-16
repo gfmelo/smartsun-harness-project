@@ -3,8 +3,8 @@ id: historico-de-versoes
 titulo: Histórico de versões
 tipo: referencia
 status: publicado
-versao_foton: "0.8.2"
-atualizado_em: "2026-12-13"
+versao_foton: "0.9.0"
+atualizado_em: "2026-12-16"
 fontes: [pyproject.toml, src/foton/__init__.py]
 relacionados: [indice, lacunas-e-pendencias]
 tags: [versoes, changelog]
@@ -14,6 +14,17 @@ tags: [versoes, changelog]
 
 Versões lógicas do projeto. Desde a v0.4 o número do pacote (`pyproject.toml` e `__init__.py`)
 acompanha a versão lógica.
+
+## v0.9.0 (16/dez/2026): permissões por área e "agentes" no portal
+
+- **Correção de segurança:** membro criava bots (a rota só exigia login). Agora criar bot exige a permissão
+  `bots_criar`, que o padrão de membro não tem; vale no portal e no `submeter_bot` do MCP.
+- Uma flag por área no cadastro do usuário (coluna `usuarios.permissoes`), editável em Usuários e acessos e
+  pela CLI (`foton usuario editar --permissoes`, `foton usuario permissoes`). Ver [Acesso e permissões](acesso-e-permissoes.md).
+- Revisão, usuários, aplicativos, auditoria e skills padrão podem ser delegados sem tornar a pessoa admin, sem escalada.
+- Tirar "Conexões OAuth" derruba na hora os tokens OAuth da pessoa no MCP.
+- No portal, "bots" passam a se chamar "agentes" (só o rótulo) e a aba de agentes de exemplo saiu.
+- **Migra o banco** (coluna nova, sem perder dados): fazer backup antes de subir.
 
 ## v0.8.2 (15/dez/2026): revisão de propostas no portal
 

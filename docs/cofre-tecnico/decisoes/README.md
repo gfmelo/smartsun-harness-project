@@ -28,5 +28,6 @@ Uma decisão por arquivo, numerada. Decisão que mudar não é apagada: o ADR an
 | [0010](0010-catalogo-de-bots-e-mcp-so-para-bots.md) | Catálogo de bots no Fóton e MCP só para bots cadastrados | aceita |
 | [0011](0011-credenciais-ficam-no-cofre-do-cliente.md) | Credenciais ficam no cofre do cliente; o Fóton só declara | aceita |
 | [0012](0012-submissao-de-bots-por-bots.md) | Bots submetem bots ao portal, sempre com aprovação humana | aceita |
+| [0013](0013-permissoes-por-area.md) | Permissões por área no cadastro do usuário; criar bot só com permissão | aceita |
 
 Para registrar uma decisão nova, copie um ADR existente, use o próximo número e adicione a linha acima.

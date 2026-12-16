@@ -3,8 +3,8 @@ id: catalogo-de-bots
 titulo: Catálogo de bots (URL do bot, manifesto, propostas)
 tipo: referencia
 status: publicado
-versao_foton: "0.6"
-atualizado_em: "2026-12-14"
+versao_foton: "0.9"
+atualizado_em: "2026-12-16"
 fontes: [src/foton/catalogo.py, src/foton/base_bots.py, src/foton/api_bots.py, src/foton/portal.py, src/foton/oauth.py, src/foton/servidor.py, src/foton/portal_web/app.js]
 relacionados: [acesso-e-permissoes, ferramentas-mcp, modelo-de-dados, portal-web, seguranca]
 tags: [bots, catalogo, manifesto, propostas, regra-de-ouro]
@@ -101,7 +101,7 @@ O primeiro teste real mostrou que o OpenBot só lia a URL como página. O manife
 simples, como conectar o MCP (`como_conectar`: caminho 1 pela URL do bot; caminho 2 pelo login da pessoa, com o
 aviso de que o e-mail e a senha do Fóton são pedidos na autenticação do MCP) e traz `se_algo_der_errado` (9 problemas
 comuns com a solução de cada um), `permissoes_recomendadas` e `GUIA_DE_AJUDA` (o bot diagnostica e conduz a pessoa
-em vez de repetir o erro). A ferramenta `submeter_bot` cria o cadastro `aguardando`; só bot admin com pessoa admin
+em vez de repetir o erro). Desde a v0.9 a pessoa dona precisa da permissão `bots_criar` (ver [Acesso e permissões](acesso-e-permissoes.md)); sem ela a ferramenta recusa. A ferramenta `submeter_bot` cria o cadastro `aguardando`; só bot admin com pessoa admin
 é aprovado na hora ([ADR 0012](decisoes/0012-submissao-de-bots-por-bots.md)). Recusas voltam como `ok=false` com
 `o_que_fazer` e `exemplo_correto`. A skill `criar-bot` (`catalogo.SKILL_CRIAR_BOT`) vai em todo manifesto, pacote e
 `meu_bot`; o admin ajusta o texto no portal (tabela `skills_padrao`). Credenciais: serviço, tipo e quantidade.

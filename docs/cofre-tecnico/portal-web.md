@@ -3,9 +3,9 @@ id: portal-web
 titulo: Portal web
 tipo: referencia
 status: publicado
-versao_foton: "0.5"
-atualizado_em: "2026-12-14"
-fontes: [src/foton/portal.py, src/foton/portal_web/index.html, src/foton/portal_web/app.js, src/foton/portal_web/app.css, src/foton/portal_web/autorizar.html, src/foton/portal_web/autorizar.js, docs/PORTAL.md, src/foton/portal_web/app.js]
+versao_foton: "0.9"
+atualizado_em: "2026-12-16"
+fontes: [src/foton/portal.py, src/foton/permissoes.py, src/foton/portal_web/index.html, src/foton/portal_web/app.js, src/foton/portal_web/app.css, src/foton/portal_web/autorizar.html, src/foton/portal_web/autorizar.js, docs/PORTAL.md, src/foton/portal_web/app.js]
 relacionados: [fluxo-oauth, acesso-e-permissoes, seguranca]
 tags: [portal, interface, api]
 ---
@@ -24,10 +24,10 @@ Fóton. Referência completa de rotas: [docs/PORTAL.md](../PORTAL.md).
 | Cofres | cartões dos cofres visíveis; previstos aparecem "em breve" |
 | **Mapa** | grafo cofre → setores → atribuições → documentos, com física estilo Obsidian (molas e repulsão), arrastar puxa vizinhos, prévia ao passar o mouse, clique abre o documento no painel; biblioteca em lista |
 | **Skills** | "Passos iniciais" (SKILL.md do cofre, gerada por `gerar_skill`) e "Skills das atribuições" (ainda vitrine) |
-| **Agentes** | vitrine de agentes e aba Custos (ainda sem dados) |
+| **Agentes** | o catálogo de bots (até a v0.8.2 a aba se chamava Bots; a vitrine Lúmen/Prisma/Zênite saiu na v0.9) |
 | **Docs** | Começar, Autorização, Ferramentas MCP, API e respostas, Padrões de rotina |
 | Busca | a mesma busca híbrida dos bots, limitada aos cofres da pessoa |
-| Conta ▾ | Minhas conexões; para admin: Usuários e acessos (pessoas, conexões, aplicativos autorizados com Aprovar/Recusar para quem aguarda, registro de alterações) |
+| Conta ▾ | cada item aparece conforme as permissões da pessoa (v0.9, ver [Acesso e permissões](acesso-e-permissoes.md)): Agentes, Minhas conexões, Usuários e acessos, Revisão de propostas. Usuários e acessos (pessoas, conexões, aplicativos autorizados com Aprovar/Recusar para quem aguarda, registro de alterações) |
 | `/portal/autorizar` | consentimento OAuth no formato do Brainiac: aplicativo, permissões, `client_id`, `redirect_uri`, `resource`, acesso da pessoa, botões Recusar e Autorizar acesso; aviso quando o cliente se registrou sozinho; com `?aguardando=1`, página "Aplicativo aguardando aprovação" (cliente que se registrou e o admin ainda não aprovou) |
 
 O menu era um ícone de engrenagem e virou o botão "Conta ▾" porque o ícone parecia o sol da
@@ -39,9 +39,16 @@ HTML, CSS e JavaScript puros em `src/foton/portal_web/`, sem framework e sem bui
 A CSP só permite scripts do próprio site; fontes vêm do Google Fonts (`fonts.googleapis.com`
 e `fonts.gstatic.com`). O mapa é desenhado em JavaScript próprio (sem biblioteca de grafo).
 
+## Permissões e nomes (v0.9)
+
+Cada rota usa `exige(<permissão>)` em `portal.py` (o `so_admin` saiu). O `app.js` lê `eu.permissoes` e esconde o que
+tiver `data-perm` sem permissão; a rota da tela também redireciona. O formulário de usuário tem caixinhas de
+permissão (`GET /api/v1/admin/permissoes`). No texto visível "bot" virou "agente"; ids, rotas, `#bots` e campos da
+API continuam com bot.
+
 ## Revisão de propostas (v0.8.2)
 
-Item do menu da conta (`#revisao`, classe `so-admin`), só administradores. `GET /api/v1/revisao` lista os documentos
+Item do menu da conta (`#revisao`), para quem tem a permissão `revisao` (v0.9; antes só administradores), que só vê e decide o que está no seu `acesso` de gravação. `GET /api/v1/revisao` lista os documentos
 pendentes que não são `documento` (rotinas e aprendizados); `POST /api/v1/revisao/{id}/decidir` com `aprovar`
 (verdadeiro ou falso) e `motivo` opcional aprova ou rejeita (409 se não está pendente; 403 para quem não é admin). O
 texto completo vem de `GET /api/v1/documentos/{id}`.
@@ -75,5 +82,5 @@ JetBrains Mono (dados). Marca: sol âmbar com nós turquesa; tagline "Energia qu
 ## Lacunas
 
 - Aprovar e rejeitar aprendizados só pela CLI; o portal apenas mostra os pendentes.
-- Abas Agentes, Custos e Skills das atribuições são vitrine. Nomes Lúmen, Prisma e Zênite são sugestões.
+- Skills das atribuições ainda é vitrine.
 - `docs/PORTAL.md` ainda fala em "menu da engrenagem" (hoje é "Conta ▾").

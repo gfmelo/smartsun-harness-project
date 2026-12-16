@@ -69,7 +69,7 @@
 <section class="view" id="v-cofres">
  <div class="shell">
   <div class="l">
-   <div class="row" style="justify-content:space-between"><div class="brand"><svg width="44" height="44"><use href="#logo"/></svg><div><b>Fóton</b><small>SMARTSUN ENERGIA</small></div></div><div class="row"><a class="btn sm" href="#bots">Bots</a><a class="btn sm so-admin" href="#usuarios">Usuários e acessos</a><a class="btn sm" href="#conexoes">Minhas conexões</a><button class="btn sm sair">Sair</button></div></div>
+   <div class="row" style="justify-content:space-between"><div class="brand"><svg width="44" height="44"><use href="#logo"/></svg><div><b>Fóton</b><small>SMARTSUN ENERGIA</small></div></div><div class="row"><a class="btn sm" href="#bots" data-perm="bots_ver">Agentes</a><a class="btn sm" href="#usuarios" data-perm="usuarios aplicativos auditoria">Usuários e acessos</a><a class="btn sm" href="#conexoes" data-perm="conexoes">Minhas conexões</a><button class="btn sm sair">Sair</button></div></div>
    <span class="kick">Seu espaço de conhecimento</span>
    <h1>Qual cofre você quer explorar?</h1>
    <p class="lead">Cada cofre tem sua própria biblioteca, seu grafo e suas skills.</p>
@@ -85,7 +85,7 @@
  <aside>
   <div class="hd"><div class="brand"><svg width="38" height="38"><use href="#logo"/></svg><div><b>Fóton</b><small>SmartSun · Conhecimento conectado</small></div></div></div>
   <div class="tabs" role="tablist">
-   <button role="tab" data-t="mapa">Mapa</button><button role="tab" data-t="skills">Skills</button><button role="tab" data-t="agentes">Agentes</button><button role="tab" data-t="docs">Docs</button><button role="tab" data-t="bots">Bots</button>
+   <button role="tab" data-t="mapa" data-perm="mapa">Mapa</button><button role="tab" data-t="skills" data-perm="documentacao">Skills</button><button role="tab" data-t="docs" data-perm="documentacao">Docs</button><button role="tab" data-t="bots" data-perm="bots_ver">Agentes</button>
   </div>
   <div class="srch">
    <div class="inp"><svg class="ico"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Filtrar a biblioteca…" aria-label="Filtrar biblioteca"><kbd>/</kbd></div>
@@ -101,7 +101,7 @@
    <div class="t"><h1 id="ttl">Administrativo</h1><p id="sttl"></p></div>
    <select class="btn" id="selcofre" aria-label="Cofre"></select>
       <div class="menu"><button class="btn" id="cfg" aria-haspopup="true" aria-expanded="false"><svg class="ico"><use href="#i-user"/></svg>Conta ▾</button>
-    <div class="menu-lista card" id="cfgmenu" hidden><a href="#bots">Bots</a><a href="#conexoes">Minhas conexões</a><a href="#usuarios" class="so-admin">Usuários e acessos</a><a href="#revisao" class="so-admin">Revisão de propostas</a></div></div>
+    <div class="menu-lista card" id="cfgmenu" hidden><a href="#bots" data-perm="bots_ver">Agentes</a><a href="#conexoes" data-perm="conexoes">Minhas conexões</a><a href="#usuarios" data-perm="usuarios aplicativos auditoria">Usuários e acessos</a><a href="#revisao" data-perm="revisao">Revisão de propostas</a></div></div>
    <button class="btn" id="sobre">Conheça o projeto <svg class="ico"><use href="#i-out"/></svg></button>
    <button class="btn sair">Sair</button>
   </header>
@@ -141,7 +141,7 @@
      <div class="two"><label class="fld" style="max-width:none">Atribuição <span class="note">(opcional)</span><input id="pa" placeholder="Ex.: Contas a pagar, Conciliação bancária…"></label><label class="fld" style="max-width:none">Objetivo <span class="note">(opcional)</span><input id="po" placeholder="Ex.: documentar a rotina diária, revisar exceções…"></label></div>
      <div class="two" id="pcs"></div>
     </div>
-    <div class="card warn"><span>◆</span><span>Copiar ou instalar a skill não autentica a conexão. O acesso depende da conexão que você autoriza no navegador. Rotinas e aprendizados gravados pelos bots entram como pendentes até alguém do setor aprovar.</span></div>
+    <div class="card warn"><span>◆</span><span>Copiar ou instalar a skill não autentica a conexão. O acesso depende da conexão que você autoriza no navegador. Rotinas e aprendizados gravados pelos agentes entram como pendentes até alguém do setor aprovar.</span></div>
     <details class="card"><summary>Ajuda de conexão e compatibilidade de clientes</summary><div style="padding-top:12px" class="note"><table><thead><tr><th>Cliente</th><th>Como conectar</th><th>Situação</th></tr></thead><tbody id="cli"></tbody></table></div></details>
    </div>
    <div class="dpane" data-g="sk" data-s="atr">
@@ -151,22 +151,9 @@
    </div>
   </div></section>
 
-  <!-- AGENTES -->
-  <section class="pane" id="p-agentes"><div class="wrap">
-   <div class="row" style="justify-content:space-between"><div class="sub" role="tablist" data-g="ag"><button role="tab" data-s="ag" aria-selected="true">Agentes</button><button role="tab" data-s="cu">Custos</button></div></div>
-   <div class="dpane on" data-g="ag" data-s="ag">
-    <div><span class="kick">A rede Fóton</span><h2 style="font-size:28px;margin:6px 0 4px">Três agentes. Um conhecimento conectado.</h2><p class="muted">Escolha uma especialidade para documentar, consultar ou investigar.</p></div>
-    <div class="ag" id="ags"></div>
-   </div>
-   <div class="dpane" data-g="ag" data-s="cu">
-    <div class="card" style="padding:20px"><h3 style="font-size:17px;margin-bottom:6px">Uso e custo por bot ainda não são medidos</h3><p class="muted">O servidor ainda não registra quantas chamadas cada bot faz. Os embeddings rodam na própria VPS, então não há custo de API por consulta. A medição por bot entra numa próxima versão.</p></div>
-    
-   </div>
-  </div></section>
-
   <!-- DOCS -->
   <section class="pane" id="p-docs"><div class="wrap">
-   <div class="row" style="justify-content:space-between"><div><span class="kick">MCP · acesso por bot</span><h2 style="font-size:28px;margin:6px 0 4px">O contexto certo, no seu agente.</h2><p class="muted">Consulte rotinas e registre aprendizados, conforme as permissões do bot.</p></div><span class="tag am cofrenome"></span></div>
+   <div class="row" style="justify-content:space-between"><div><span class="kick">MCP · acesso por agente</span><h2 style="font-size:28px;margin:6px 0 4px">O contexto certo, no seu agente.</h2><p class="muted">Consulte rotinas e registre aprendizados, conforme as permissões do agente.</p></div><span class="tag am cofrenome"></span></div>
    <div class="ep">
     <div class="card"><div><small>MCP · Streamable HTTP</small><code class="mcpurl"></code></div><button class="btn sm" data-copy=".mcpurl">Copiar</button></div>
     <div class="card"><div><small>Saúde do servidor</small><code class="saude"></code></div><button class="btn sm" data-copy=".saude">Copiar</button></div>
@@ -211,12 +198,12 @@
   <!-- BOTS -->
   <section class="pane" id="p-bots"><div class="wrap" id="bwrap">
    <div id="blista-v">
-    <div class="row" style="justify-content:space-between"><div><span class="kick">Catálogo de bots</span><h2 style="font-size:28px;margin:6px 0 4px">Bots do Fóton</h2><p class="muted">Cadastre o bot, escolha o que ele consome do Fóton e entregue a URL ao OpenBot ou ao GrokBot. Só bots cadastrados aqui usam o MCP. Mudanças nas instruções passam por aprovação.</p></div><button class="btn pri" id="bnovo">Novo bot</button></div>
-    <div class="card warn" style="margin:14px 0"><span>◆</span><span><b>Regra de ouro:</b> toda a memória do bot vem do Fóton. O bot não guarda instruções locais: quando alguém pede, ele alerta e orienta a subir a informação aqui (para administradores, ele pergunta se já quer enviar). O Fóton instrui o bot, mas não consegue impedir à força que o cliente grave memória local: desligue a memória do cliente ao instalar.</span></div>
-    <div class="card" style="overflow:auto"><table class="stack"><thead><tr><th>Bot</th><th>Cliente</th><th>Consome</th><th>Versão</th><th>Situação</th><th>Último contato</th><th></th></tr></thead><tbody id="blista"></tbody></table></div>
+    <div class="row" style="justify-content:space-between"><div><span class="kick">Catálogo de agentes</span><h2 style="font-size:28px;margin:6px 0 4px">Agentes do Fóton</h2><p class="muted">Cadastre o agente, escolha o que ele consome do Fóton e entregue a URL ao OpenBot ou ao GrokBot. Só agentes cadastrados aqui usam o MCP. Mudanças nas instruções passam por aprovação.</p></div><button class="btn pri" id="bnovo" data-perm="bots_criar">Novo agente</button></div>
+    <div class="card warn" style="margin:14px 0"><span>◆</span><span><b>Regra de ouro:</b> toda a memória do agente vem do Fóton. O agente não guarda instruções locais: quando alguém pede, ele alerta e orienta a subir a informação aqui (para administradores, ele pergunta se já quer enviar). O Fóton instrui o agente, mas não consegue impedir à força que o cliente grave memória local: desligue a memória do cliente ao instalar.</span></div>
+    <div class="card" style="overflow:auto"><table class="stack"><thead><tr><th>Agente</th><th>Cliente</th><th>Consome</th><th>Versão</th><th>Situação</th><th>Último contato</th><th></th></tr></thead><tbody id="blista"></tbody></table></div>
     <h3 style="font-size:17px;margin-top:18px">Propostas aguardando aprovação</h3>
-    <div class="card" style="overflow:auto"><table class="stack"><thead><tr><th>Bot</th><th>Proposta</th><th>Autor</th><th>Quando</th><th></th></tr></thead><tbody id="bprops"></tbody></table></div>
-    <h3 style="font-size:17px;margin-top:18px">Skills padrão de todo bot</h3>
+    <div class="card" style="overflow:auto"><table class="stack"><thead><tr><th>Agente</th><th>Proposta</th><th>Autor</th><th>Quando</th><th></th></tr></thead><tbody id="bprops"></tbody></table></div>
+    <h3 style="font-size:17px;margin-top:18px">Skills padrão de todo agente</h3>
     <div class="card" style="overflow:auto"><table class="stack"><thead><tr><th>Skill</th><th>Para que serve</th><th>Texto</th><th></th></tr></thead><tbody id="bskills"></tbody></table></div>
    </div>
    <div id="bdet-v" hidden></div>
@@ -232,18 +219,18 @@
   <!-- USUÁRIOS (só admin) -->
   <!-- REVISÃO DE PROPOSTAS (só administradores) -->
   <section class="pane" id="p-revisao"><div class="wrap">
-   <div><span class="kick">Administração</span><h2 style="font-size:28px;margin:6px 0 4px">Revisão de propostas</h2><p class="muted">Rotinas e aprendizados que os bots propuseram e ainda não foram revisados. Leia o texto completo antes de decidir: aprovado vira conhecimento confiável; rejeitado sai da busca.</p></div>
-   <div class="card" style="overflow:auto"><table class="stack"><thead><tr><th>Proposta</th><th>Onde</th><th>Bot de origem</th><th>Quando</th><th></th></tr></thead><tbody id="rvlista"></tbody></table></div>
+   <div><span class="kick">Administração</span><h2 style="font-size:28px;margin:6px 0 4px">Revisão de propostas</h2><p class="muted">Rotinas e aprendizados que os agentes propuseram e ainda não foram revisados. Leia o texto completo antes de decidir: aprovado vira conhecimento confiável; rejeitado sai da busca.</p></div>
+   <div class="card" style="overflow:auto"><table class="stack"><thead><tr><th>Proposta</th><th>Onde</th><th>Agente de origem</th><th>Quando</th><th></th></tr></thead><tbody id="rvlista"></tbody></table></div>
   </div></section>
 
   <section class="pane" id="p-usuarios"><div class="wrap">
-   <div class="row" style="justify-content:space-between"><div><span class="kick">Administração</span><h2 style="font-size:28px;margin:6px 0 4px">Usuários e acessos</h2><p class="muted">Quem entra no portal, o papel de cada um e os cofres, setores e atribuições que pode ver. Os agentes conectados por cada pessoa herdam esse acesso.</p></div><button class="btn pri" id="unovo">Novo usuário</button></div>
-   <div class="card" style="overflow:auto"><table class="stack"><thead><tr><th>Pessoa</th><th>Papel</th><th>Acesso</th><th>Conexões</th><th>Situação</th><th></th></tr></thead><tbody id="ulista"></tbody></table></div>
-   <h3 style="font-size:17px">Todas as conexões</h3>
+   <div class="row" style="justify-content:space-between"><div><span class="kick">Administração</span><h2 style="font-size:28px;margin:6px 0 4px">Usuários e acessos</h2><p class="muted">Quem entra no portal, o papel de cada um, as áreas que pode usar e os cofres, setores e atribuições que pode ver. Os agentes conectados por cada pessoa herdam esse acesso.</p></div><button class="btn pri" id="unovo" data-perm="usuarios">Novo usuário</button></div>
+   <div class="card" style="overflow:auto" data-perm="usuarios"><table class="stack"><thead><tr><th>Pessoa</th><th>Papel</th><th>Acesso</th><th>Permissões</th><th>Conexões</th><th>Situação</th><th></th></tr></thead><tbody id="ulista"></tbody></table></div>
+   <div data-perm="aplicativos"><h3 style="font-size:17px">Todas as conexões</h3>
    <div class="card" style="overflow:auto"><table class="stack"><thead><tr><th>Pessoa</th><th>Aplicativo</th><th>Permissões</th><th>Último uso</th><th>Situação</th><th></th></tr></thead><tbody id="aclista"></tbody></table></div>
    <div class="row" style="justify-content:space-between"><div><h3 style="font-size:17px">Aplicativos autorizados (clientes OAuth)</h3><p class="note">Só estes aplicativos podem pedir acesso. A URI de retorno precisa ser HTTPS ou localhost.</p></div><button class="btn" id="clinovo">Novo aplicativo</button></div>
-   <div class="card" style="overflow:auto"><table class="stack"><thead><tr><th>Aplicativo</th><th>client_id</th><th>URIs de retorno</th><th>Situação</th><th></th></tr></thead><tbody id="clilista"></tbody></table></div>
-   <details class="card" id="audet"><summary>Registro de alterações</summary><div style="padding-top:12px;overflow:auto"><table class="stack"><thead><tr><th>Quando</th><th>Quem</th><th>Ação</th><th>Alvo</th></tr></thead><tbody id="aulista"></tbody></table></div></details>
+   <div class="card" style="overflow:auto"><table class="stack"><thead><tr><th>Aplicativo</th><th>client_id</th><th>URIs de retorno</th><th>Situação</th><th></th></tr></thead><tbody id="clilista"></tbody></table></div></div>
+   <details class="card" id="audet" data-perm="auditoria"><summary>Registro de alterações</summary><div style="padding-top:12px;overflow:auto"><table class="stack"><thead><tr><th>Quando</th><th>Quem</th><th>Ação</th><th>Alvo</th></tr></thead><tbody id="aulista"></tbody></table></div></details>
   </div></section>
  </main>
 </section>

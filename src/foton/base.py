@@ -32,6 +32,7 @@ from typing import Iterable, Sequence
 
 import sqlite_vec
 
+from . import permissoes as _perm
 from . import segredos
 from .base_bots import BotsMixin
 from .embeddings import Embedder
@@ -241,6 +242,10 @@ class Base(BotsMixin):
                         "UPDATE usuarios SET acesso=? WHERE email=?",
                         (json.dumps([{"cofre": c} for c in json.loads(r["cofres"])]), r["email"]),
                     )
+            if "permissoes" not in cols_u:
+                # v0.9: uma flag por área do portal. NULL = padrão de membro (permissoes.PADRAO_MEMBRO),
+                # que não inclui criar bots: os membros antigos perdem só isso.
+                db.execute("ALTER TABLE usuarios ADD COLUMN permissoes TEXT")
             if not db.execute("SELECT 1 FROM usuarios WHERE papel='admin'").fetchone():
                 # sem nenhum admin (banco antigo): o usuário mais antigo vira admin
                 db.execute(
@@ -696,6 +701,9 @@ class Base(BotsMixin):
             "ativo": bool(r["ativo"]),
             "criado_em": r["criado_em"],
         }
+        bruto = r["permissoes"] if "permissoes" in r.keys() else None
+        d["permissoes"] = None if bruto is None else json.loads(bruto)
+        d["permissoes_efetivas"] = [p for p in _perm.TODAS if p in _perm.efetivas(d)]
         if com_senha:
             d["senha"] = r["senha"]
         return d
@@ -709,6 +717,7 @@ class Base(BotsMixin):
         *,
         acesso: list | None = None,
         papel: str | None = None,
+        permissoes: list[str] | None = None,
     ) -> None:
         """Cria ou atualiza (troca a senha e encerra as sessões). `acesso` vale mais que `cofres`.
         papel None: o primeiro usuário sem restrição de acesso vira admin, os demais membro
@@ -721,6 +730,8 @@ class Base(BotsMixin):
         cofres_j = None if acesso_n is None else json.dumps(sorted({a["cofre"] for a in acesso_n}))
         if papel not in (None, "admin", "membro"):
             raise ValueError("papel deve ser admin ou membro")
+        perm_n = _perm.normalizar(permissoes)
+        perm_j = None if perm_n is None else json.dumps(perm_n)
         with self._lock_escrita, self._escrita as db:
             existe = db.execute("SELECT papel FROM usuarios WHERE email=?", (email,)).fetchone()
             if papel is None:
@@ -731,11 +742,12 @@ class Base(BotsMixin):
                     tem = db.execute("SELECT 1 FROM usuarios LIMIT 1").fetchone()
                     papel = "membro" if (tem or acesso_n is not None) else "admin"
             db.execute(
-                "INSERT INTO usuarios(email, nome, senha, cofres, acesso, papel, ativo, criado_em) "
-                "VALUES (?,?,?,?,?,?,1,?) "
+                "INSERT INTO usuarios(email, nome, senha, cofres, acesso, papel, permissoes, ativo, criado_em) "
+                "VALUES (?,?,?,?,?,?,?,1,?) "
                 "ON CONFLICT(email) DO UPDATE SET nome=excluded.nome, senha=excluded.senha, "
-                "cofres=excluded.cofres, acesso=excluded.acesso, papel=excluded.papel, ativo=1",
-                (email, nome.strip(), senha_hash, cofres_j, acesso_j, papel, _agora()),
+                "cofres=excluded.cofres, acesso=excluded.acesso, papel=excluded.papel, "
+                "permissoes=COALESCE(excluded.permissoes, usuarios.permissoes), ativo=1",
+                (email, nome.strip(), senha_hash, cofres_j, acesso_j, papel, perm_j, _agora()),
             )
             # trocar a senha encerra as sessões abertas
             db.execute("DELETE FROM sessoes WHERE email=?", (email,))
@@ -749,6 +761,7 @@ class Base(BotsMixin):
         acesso: list | None | object = ...,
         ativo: bool | None = None,
         senha_hash: str | None = None,
+        permissoes: list[str] | None | object = ...,
     ) -> bool:
         """Muda só o que for passado. acesso=None libera todos os cofres; não passar mantém.
         Desativar ou trocar a senha encerra as sessões. Tokens de bot herdam a mudança na hora."""
@@ -766,6 +779,9 @@ class Base(BotsMixin):
             args.append(None if acesso_n is None else json.dumps(acesso_n, ensure_ascii=False))
             sets.append("cofres=?")
             args.append(None if acesso_n is None else json.dumps(sorted({a["cofre"] for a in acesso_n})))
+        if permissoes is not ...:
+            perm_n = _perm.normalizar(permissoes)
+            sets.append("permissoes=?"); args.append(None if perm_n is None else json.dumps(perm_n))
         if ativo is not None:
             sets.append("ativo=?"); args.append(1 if ativo else 0)
         if senha_hash is not None:

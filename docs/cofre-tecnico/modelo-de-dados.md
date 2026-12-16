@@ -36,7 +36,7 @@ O esquema é criado e migrado em `Base._criar_esquema()` a cada inicialização.
 
 | Tabela | Conteúdo |
 |---|---|
-| `usuarios` | `email` (PK), `nome`, `senha` (`scrypt$n$r$p$sal$hash`), `papel` (`admin`/`membro`), `acesso` (JSON `[{cofre, setor?, atribuicao?}]` ou NULL = tudo), `cofres` (legado, substituído por `acesso`), `ativo`, `criado_em` |
+| `usuarios` | `email` (PK), `nome`, `senha` (`scrypt$n$r$p$sal$hash`), `papel` (`admin`/`membro`), `acesso` (JSON `[{cofre, setor?, atribuicao?}]` ou NULL = tudo), `cofres` (legado, substituído por `acesso`), `permissoes` (v0.9, JSON com as áreas liberadas ou NULL = padrão de membro, ver `permissoes.py`), `ativo`, `criado_em` |
 | `sessoes` | `id` = **sha256 do cookie** (o valor não é guardado), `email`, `criada_em`, `expira_em` |
 
 ### OAuth

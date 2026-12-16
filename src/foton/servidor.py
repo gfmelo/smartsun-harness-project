@@ -34,6 +34,7 @@ from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
 
 from . import catalogo
+from . import permissoes
 from .api_bots import criar_api_bots, reescrever_mcp_do_bot
 from .auth import LimitePorBot, bot_do_token
 from .base import STATUS_APROVADO, STATUS_PENDENTE, STATUS_REJEITADO, Base, normalizar
@@ -103,9 +104,9 @@ def _erro_da_url_do_bot(base: Base, caminho: str):
     cadastro = base.bot_por_token(m.group(1))
     if not cadastro:
         status, msg = 404, ("URL do bot inválida ou revogada. Peça uma URL nova no portal do Fóton "
-                            "(Bots > o bot > Gerar URL nova) e troque no cliente.")
+                            "(Agentes > o agente > Gerar URL nova) e troque no cliente.")
     elif cadastro["situacao"] != "ativo":
-        status, msg = 403, f"O bot está {cadastro['situacao']}. Peça a um administrador para ativá-lo em Fóton > Bots."
+        status, msg = 403, f"O bot está {cadastro['situacao']}. Peça a um administrador para ativá-lo em Fóton > Agentes."
     else:
         dono = base.usuario(cadastro["dono"])
         if dono and dono["ativo"]:
@@ -303,14 +304,14 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
         if not onde:
             return _recusa(
                 f"Este bot não tem permissão para gravar em {pedido}: no cadastro dele não há um lugar de gravação.",
-                "Peça a um administrador do Fóton: portal > Bots > abra este bot > Editar cadastro > \"Onde grava "
+                "Peça a um administrador do Fóton: portal > Agentes > abra este bot > Editar cadastro > \"Onde grava "
                 "aprendizados\" > escolha o setor ou a atribuição > Salvar. Depois tente de novo. Enquanto isso, "
                 "não grave por outro caminho: diga à pessoa que o documento ficou pendente dessa permissão.",
                 {"onde_grava": "administrativo/financeiro"})
         return _recusa(
             f"Este bot só pode gravar em: {', '.join(onde)}. O pedido era {pedido}.",
             "Use o cofre, o setor e a atribuição desse lugar (veja a ferramenta identidade). Se o conteúdo precisa ir "
-            "para outro lugar, peça a um administrador que amplie o cadastro do bot (portal > Bots > Editar cadastro).",
+            "para outro lugar, peça a um administrador que amplie o cadastro do bot (portal > Agentes > Editar cadastro).",
             {"cofre": onde[0].split("/")[0], "setor": (onde[0].split("/") + [None, None])[1]})
 
     def _registrar_documento(bot: Bot, *, titulo: str, conteudo: str, setor: str, atribuicao: str | None,
@@ -545,9 +546,13 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
         pessoa = base.usuario(bot.dono) or {}
         pessoa_admin = pessoa.get("papel") == "admin" and bool(pessoa.get("ativo"))
         try:
+            if not permissoes.tem(pessoa, "bots_criar"):
+                return _recusa("A pessoa dona deste bot não tem permissão para criar bots no Fóton.",
+                               "Só administradores (ou quem recebeu a permissão \"Criar agentes\") cadastram bots. "
+                               "Peça a um administrador.")
             if base.contar_bots_aguardando(bot.dono) >= 5:
                 return _recusa("Já existem 5 bots seus aguardando aprovação.",
-                               "Peça a um administrador para aprovar ou recusar os pendentes em Fóton > Bots e tente de novo.")
+                               "Peça a um administrador para aprovar ou recusar os pendentes em Fóton > Agentes e tente de novo.")
             nome = (nome or "").strip()
             if not (3 <= len(nome) <= 80):
                 return _recusa("O nome precisa ter de 3 a 80 caracteres.", "Escolha um nome curto e claro.", exemplo["nome"])
@@ -600,7 +605,7 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
                                      "ela é uma chave. Depois conecte o MCP do agente (veja como_conectar no manifesto)."}
         return {"ok": True, "id": bot_id, "situacao": "aguardando",
                 "proximo_passo": (f"Diga à pessoa, em palavras simples: o bot \"{nome}\" foi enviado e está aguardando "
-                                  "aprovação. Um administrador precisa abrir o portal do Fóton > Bots, "
+                                  "aprovação. Um administrador precisa abrir o portal do Fóton > Agentes, "
                                   + ("conferir o que ele consome e " if not nos else "") +
                                   "clicar em Aprovar. Só então a URL do bot é gerada e a pessoa a coloca no agente.")}
 
