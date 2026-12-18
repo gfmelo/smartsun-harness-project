@@ -25,6 +25,8 @@ ficam no `.env` (permissão 600, fora do Git). Modelo comentado: `.env.example`.
 | `FOTON_EMBEDDINGS_SIMULTANEOS` | `2` | cálculos de embedding ao mesmo tempo |
 | `FOTON_TAMANHO_TRECHO` / `FOTON_SOBREPOSICAO` | `1200` / `200` | divisão em trechos (mudar exige reingerir) |
 | `FOTON_COFRE_PADRAO` | `administrativo` | cofre quando ninguém informa |
+| `FOTON_LICENCA_CONTATO` | vazio | telefone/contato na mensagem "Esta empresa não foi licenciada..." (fica fora do Git) |
+| `FOTON_EMPRESAS_ISENTOS` | `comercial` | cofres/setores que a regra de empresa licenciada nunca bloqueia (vendedores); vazio = nenhum |
 | `FOTON_COFRES_PREVISTOS` | `administrativo,comercial,diretoria` | cofres "em breve" no portal |
 | `FOTON_ESTRUTURA` | vazio | YAML de cofres > setores > atribuições (na VPS: `/dados/estrutura.yaml`) |
 | `FOTON_URL_PUBLICA` | vazio | URL mostrada no portal e emissor OAuth (sem ela: `http://localhost:<porta>`) |

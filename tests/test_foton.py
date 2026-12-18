@@ -100,6 +100,7 @@ def test_ferramentas_mcp(base, pasta):
     assert nomes == {
         "identidade", "estrutura_conhecimento", "buscar_conhecimento", "ler_documento", "listar_documentos",
         "gravar_aprendizado", "meu_agente", "propor_melhoria_agente", "avisar_memoria_local", "submeter_agente", "propor_documento",
+        "listar_empresas",
     }
 
     _chamar(mcp, "gravar_aprendizado", {

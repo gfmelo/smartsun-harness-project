@@ -40,6 +40,7 @@ from .auth import LimitePorAgente, agente_do_token
 from .base import STATUS_APROVADO, STATUS_PENDENTE, STATUS_REJEITADO, Base, normalizar
 from .base_agentes import CLIENTES_AGENTE, TIPOS_AGENTE
 from .config import AGENTE_LOCAL, Agente, Config
+from .empresas import EmpresaNaoLicenciada, mensagem_licenca
 from .portal import criar_portal, e_rota_do_portal
 from .oauth import ESCOPO_LER, ESCOPO_PROPOR, ESCOPOS, FotonOAuth
 from .trechos import dividir
@@ -316,7 +317,7 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
 
     def _registrar_documento(agente: Agente, *, titulo: str, conteudo: str, setor: str, atribuicao: str | None,
                              cofre: str | None, tags: list[str] | None, fonte: str | None, origem: str,
-                             pasta: str, minimo: int) -> dict[str, Any]:
+                             pasta: str, minimo: int, empresa: str | None = None) -> dict[str, Any]:
         if agente.escopos is not None and ESCOPO_PROPOR not in agente.escopos:
             raise PermissionError("Esta conexão não tem o escopo conhecimento:propor")
         cofre_n = normalizar(cofre) or normalizar(config.cofre_padrao)
@@ -338,6 +339,14 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
             config.aprendizados_por_dia
         ):
             raise PermissionError(f"Limite de {config.aprendizados_por_dia} aprendizados por dia atingido")
+
+        try:
+            empresa_cnpj = base.resolver_empresa(empresa, cofre=cofre_n, setor=setor, isentos=config.empresas_isentos,
+                                                 contato=config.licenca_contato)
+        except EmpresaNaoLicenciada as e:
+            return _recusa(str(e), "Informe o campo empresa com o CNPJ, a razão social ou o apelido de uma empresa "
+                                   "licenciada (veja a ferramenta listar_empresas). Se a empresa não consta, não grave: "
+                                   "repasse esta mensagem à pessoa.")
 
         relacionados: dict[int, str] = {}
         for r in base.buscar(f"{titulo}\n{conteudo}", limite=10, cofres=[cofre_n], setor=setor):
@@ -361,6 +370,7 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
                 status=STATUS_PENDENTE,
                 autor=agente.nome,
                 tags=tags or [],
+                empresa=empresa_cnpj,
             )
         except ValueError as e:
             if "segredo" not in str(e):
@@ -375,7 +385,19 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
             "cofre": cofre_n,
             "setor": normalizar(setor),
             "atribuicao": normalizar(atribuicao),
+            "empresa": empresa_cnpj,
             "relacionados": [{"documento_id": i, "titulo": t} for i, t in relacionados.items()],
+        }
+
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=True))
+    def listar_empresas(ctx: Context | None = None) -> dict[str, Any]:
+        """Lista as empresas licenciadas: só elas têm direito de movimentar informações no Fóton.
+        Use o CNPJ, a razão social ou o apelido no campo empresa de gravar_aprendizado e propor_documento."""
+        _agente(ctx)
+        return {
+            "empresas": [{k: e[k] for k in ("cnpj_formatado", "razao_social", "apelido")} for e in base.empresas(so_ativas=True)],
+            "isentas_da_regra": config.empresas_isentos,
+            "aviso": mensagem_licenca(config.licenca_contato),
         }
 
     @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False))
@@ -387,6 +409,7 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
         cofre: str | None = None,
         tags: list[str] | None = None,
         fonte: str | None = None,
+        empresa: str | None = None,
         ctx: Context | None = None,
     ) -> dict[str, Any]:
         """Registra na base um aprendizado novo (exceção, correção, atalho, regra descoberta).
@@ -403,13 +426,15 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
             cofre: cofre de destino. Padrão: "administrativo".
             tags: palavras-chave opcionais.
             fonte: de onde veio (ex.: "conversa com Fulano em 12/12", "erro no Omie"). Opcional.
+            empresa: empresa licenciada a que se refere (CNPJ, razão social ou apelido; veja listar_empresas).
+                Obrigatória fora do cofre comercial: informação de empresa não licenciada é recusada.
 
         Nunca inclua senhas, tokens ou chaves: o texto com cara de credencial é recusado.
         """
         agente = _agente(ctx)
         return _registrar_documento(agente, titulo=titulo, conteudo=conteudo, setor=setor, atribuicao=atribuicao,
                                     cofre=cofre, tags=tags, fonte=fonte, origem="aprendizado",
-                                    pasta="aprendizados", minimo=20)
+                                    pasta="aprendizados", minimo=20, empresa=empresa)
 
     @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False))
     def propor_documento(
@@ -420,6 +445,7 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
         cofre: str | None = None,
         tags: list[str] | None = None,
         fonte: str | None = None,
+        empresa: str | None = None,
         ctx: Context | None = None,
     ) -> dict[str, Any]:
         """Propõe um DOCUMENTO NOVO para o cofre, como uma rotina ou tarefa (por exemplo "Monitoramento de
@@ -439,10 +465,12 @@ def criar_servidor(config: Config, base: Base, *, oauth: bool = False) -> MCPSer
             cofre: cofre de destino. Padrão: "administrativo".
             tags: palavras-chave opcionais.
             fonte: de onde veio o pedido (ex.: "pedido do Glaucio em 15/12"). Opcional.
+            empresa: empresa licenciada a que a rotina se refere (CNPJ, razão social ou apelido; veja listar_empresas).
+                Obrigatória fora do cofre comercial: informação de empresa não licenciada é recusada.
         """
         agente = _agente(ctx)
         return _registrar_documento(agente, titulo=titulo, conteudo=conteudo, setor=setor, atribuicao=atribuicao,
-                                    cofre=cofre, tags=tags, fonte=fonte, origem="rotina", pasta="rotinas", minimo=50)
+                                    cofre=cofre, tags=tags, fonte=fonte, origem="rotina", pasta="rotinas", minimo=50, empresa=empresa)
 
     @mcp.tool(annotations=ToolAnnotations(read_only_hint=True))
     def meu_agente(ctx: Context | None = None) -> dict[str, Any]:

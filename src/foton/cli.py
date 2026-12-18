@@ -195,6 +195,18 @@ def main(argv: list[str] | None = None) -> int:
     s = ks.add_parser("revogar")
     s.add_argument("id", type=int)
 
+    e = sub.add_parser("empresa", help="empresas licenciadas (só elas movimentam informações)")
+    es = e.add_subparsers(dest="acao", required=True)
+    s = es.add_parser("adicionar", help="cadastra ou atualiza uma empresa")
+    s.add_argument("cnpj")
+    s.add_argument("--razao-social", required=True)
+    s.add_argument("--apelido", help="nome curto que os agentes podem usar")
+    s = es.add_parser("importar", help="importa de um arquivo CSV (cnpj;razao_social;apelido) ou YAML (lista de empresas)")
+    s.add_argument("arquivo", type=Path)
+    es.add_parser("listar")
+    s = es.add_parser("desativar", help="tira a licença (os documentos antigos ficam, novos são recusados)")
+    s.add_argument("cnpj")
+
     s = sub.add_parser("auditoria", help="últimas ações registradas")
     s.add_argument("--limite", type=int, default=50)
 
@@ -237,6 +249,7 @@ def main(argv: list[str] | None = None) -> int:
         rel = ingerir_pasta(
             base, a.pasta, tamanho=config.tamanho_trecho, sobreposicao=config.sobreposicao,
             remover_ausentes=not a.manter_ausentes, cofre_padrao=config.cofre_padrao,
+            isentos=tuple(config.empresas_isentos), contato=config.licenca_contato,
         )
         print(f"novos/alterados: {len(rel.novos_ou_alterados)}  sem mudança: {len(rel.sem_mudanca)}  "
               f"removidos: {len(rel.removidos)}  erros: {len(rel.erros)}")
@@ -282,6 +295,55 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({k: v for k, v in doc.__dict__.items()}, ensure_ascii=False, indent=2))
         print(conteudo)
         return 0
+
+    if a.cmd == "empresa":
+        from .empresas import formatar_cnpj, so_digitos
+
+        if a.acao == "adicionar":
+            try:
+                emp = base.salvar_empresa(a.cnpj, a.razao_social, a.apelido)
+            except ValueError as err:
+                print(err, file=sys.stderr)
+                return 1
+            base.auditar("cli", "empresa.salvar", emp["cnpj"], {"razao_social": emp["razao_social"]})
+            print(f"{emp['cnpj_formatado']}  {emp['razao_social']}")
+            return 0
+        if a.acao == "importar":
+            import csv
+            import io
+
+            import yaml
+
+            texto = a.arquivo.read_text(encoding="utf-8-sig")
+            if a.arquivo.suffix.lower() in (".yaml", ".yml"):
+                bruto = yaml.safe_load(texto) or []
+                bruto = bruto.get("empresas", []) if isinstance(bruto, dict) else bruto
+                linhas = [(str(x.get("cnpj", "")), str(x.get("razao_social", "")), x.get("apelido")) for x in bruto]
+            else:
+                amostra = texto.splitlines()[0] if texto else ""
+                rd = csv.DictReader(io.StringIO(texto), delimiter=";" if ";" in amostra else ",")
+                linhas = [(r.get("cnpj", ""), r.get("razao_social", ""), r.get("apelido")) for r in rd]
+            erros = 0
+            for cnpj, razao, apelido in linhas:
+                try:
+                    emp = base.salvar_empresa(cnpj, razao, apelido)
+                    print(f"+ {emp['cnpj_formatado']}  {emp['razao_social']}")
+                except ValueError as err:
+                    erros += 1
+                    print(f"! {cnpj} {razao}: {err}", file=sys.stderr)
+            base.auditar("cli", "empresa.importar", None, {"total": len(linhas), "erros": erros})
+            return 1 if erros else 0
+        if a.acao == "listar":
+            for emp in base.empresas():
+                print(f"{emp['cnpj_formatado']}  {'ativa  ' if emp['ativa'] else 'inativa'}  {emp['razao_social']}"
+                      + (f"  ({emp['apelido']})" if emp["apelido"] else ""))
+            return 0
+        if a.acao == "desativar":
+            ok = base.desativar_empresa(a.cnpj)
+            if ok:
+                base.auditar("cli", "empresa.desativar", so_digitos(a.cnpj))
+            print("desativada" if ok else "não encontrada ou já inativa")
+            return 0 if ok else 1
 
     if a.cmd == "usuario":
         if a.acao == "criar":

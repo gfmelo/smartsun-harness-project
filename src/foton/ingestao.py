@@ -58,6 +58,8 @@ def ingerir_pasta(
     sobreposicao: int = 200,
     remover_ausentes: bool = True,
     cofre_padrao: str = "administrativo",
+    isentos: tuple[str, ...] = ("comercial",),
+    contato: str = "",
 ) -> Relatorio:
     raiz = raiz.resolve()
     rel = Relatorio()
@@ -77,7 +79,18 @@ def ingerir_pasta(
                 continue
             titulo = str(cab.get("titulo") or titulo_do_texto(corpo, arq.stem.replace("-", " ").replace("_", " ")))
             tags = cab.get("palavras_chave") or []
+            cofre_doc = str(cab.get("cofre") or cofre or cofre_padrao)
+            setor_doc = str(cab.get("setor") or setor or "") or None
+            # v0.10: o cabeçalho `empresa:` liga o documento a uma empresa licenciada
+            # `escopo: grupo` = regra do grupo todo (como a das empresas licenciadas): não pertence a uma empresa.
+            # Só vale em arquivo da pasta de conhecimento (quem tem acesso à VPS); agentes não conseguem usar.
+            if str(cab.get("escopo") or "").lower() == "grupo":
+                empresa = None
+            else:
+                empresa = base.resolver_empresa(cab.get("empresa"), cofre=cofre_doc, setor=setor_doc,
+                                                isentos=isentos, contato=contato)
             _, mudou = base.salvar_documento(
+                empresa=empresa,
                 caminho=caminho,
                 titulo=titulo,
                 conteudo=texto,

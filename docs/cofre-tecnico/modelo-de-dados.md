@@ -23,14 +23,15 @@ O esquema é criado e migrado em `Base._criar_esquema()` a cada inicialização.
 | Tabela | Conteúdo | Observações |
 |---|---|---|
 | `meta` | chave/valor | guarda `modelo` e `dimensao` do embedder usado na indexação |
-| `documentos` | um registro por arquivo ou aprendizado | `caminho` único; `cofre`, `setor`, `atribuicao`; `origem` = `documento` ou `aprendizado`; `status` = `aprovado`, `pendente` ou `rejeitado`; `autor`; `tags` (JSON); `hash` do conteúdo; `conteudo` completo |
+| `documentos` | um registro por arquivo ou aprendizado | `caminho` único; `cofre`, `setor`, `atribuicao`; `origem` = `documento` ou `aprendizado`; `status` = `aprovado`, `pendente` ou `rejeitado`; `autor`; `empresa` (CNPJ da empresa licenciada, v0.10; NULL em áreas isentas); `tags` (JSON); `hash` do conteúdo; `conteudo` completo |
 | `trechos` | pedaços de cada documento | `documento_id` (cascade), `ordem`, `secao` (caminho de títulos), `texto` |
 | `trechos_fts` | índice FTS5 de `texto` e `secao` | `tokenize='unicode61 remove_diacritics 2'`: busca sem acento acha com acento; `rowid` = id do trecho |
 | `trechos_vec` | índice vetorial `vec0` | `embedding float[dim] distance_metric=cosine` + coluna `cofre` para filtrar; `rowid` = id do trecho |
+| `empresas` | empresas licenciadas (v0.10) | `cnpj` (14 dígitos, PK, dígito verificador conferido), `razao_social`, `apelido` (único), `ativa`, `criada_em`. Dados reais só no banco da VPS |
 | `rotulos` | nomes de exibição | `(tipo, chave)` → `nome`, ex.: `atribuicao/contas-a-pagar` → "Contas a pagar" |
 
 Índices: `documentos_hier (cofre, setor, atribuicao)`, `documentos_autor (autor, origem, criado_em)`,
-`trechos_doc (documento_id)`.
+`trechos_doc (documento_id)`, `documentos_empresa (empresa)`.
 
 ### Pessoas e sessões
 

@@ -3,8 +3,8 @@ id: historico-de-versoes
 titulo: Histórico de versões
 tipo: referencia
 status: publicado
-versao_foton: "0.9.0"
-atualizado_em: "2026-12-16"
+versao_foton: "0.10.0"
+atualizado_em: "2026-12-18"
 fontes: [pyproject.toml, src/foton/__init__.py]
 relacionados: [indice, lacunas-e-pendencias]
 tags: [versoes, changelog]
@@ -14,6 +14,16 @@ tags: [versoes, changelog]
 
 Versões lógicas do projeto. Desde a v0.4 o número do pacote (`pyproject.toml` e `__init__.py`)
 acompanha a versão lógica.
+
+## v0.10.0 (18/dez/2026): empresas licenciadas
+
+- Cadastro de empresas licenciadas (tabela `empresas`, CLI `foton empresa adicionar|importar|listar|desativar`,
+  ferramenta MCP `listar_empresas`). Só elas movimentam informações: documentos, aprendizados e rotinas trazem a
+  empresa (coluna `documentos.empresa`, cabeçalho `empresa:` na ingestão, campo `empresa` nas ferramentas).
+- Empresa fora do cadastro (ou ausente) é recusada com "Esta empresa não foi licenciada, entre em contato com o time
+  de desenvolvimento pelo <contato>". Cofre `comercial` (vendedores) nunca é bloqueado. Cadastro vazio = regra desligada.
+- Regra anexada na raiz do Administrativo (`conhecimento/administrativo/regra-empresas-licenciadas.md`).
+  Ver [ADR 0014](decisoes/0014-empresas-licenciadas.md). Migra o banco (tabela e coluna novas, sem perder dados).
 
 ## v0.9.0 (16/dez/2026): permissões por área e "agentes" no portal
 

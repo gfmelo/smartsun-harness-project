@@ -34,6 +34,7 @@ import sqlite_vec
 
 from . import permissoes as _perm
 from . import segredos
+from .empresas import EmpresaNaoLicenciada, cnpj_valido, formatar_cnpj, mensagem_licenca, so_digitos
 from .base_agentes import AgentesMixin
 from .embeddings import Embedder
 from .trechos import Trecho
@@ -117,6 +118,7 @@ class Documento:
     criado_em: str = ""
     atualizado_em: str = ""
     trechos: int = 0
+    empresa: str | None = None  # CNPJ (14 dígitos) da empresa licenciada a que a informação pertence
 
 
 class Base(AgentesMixin):
@@ -311,6 +313,22 @@ class Base(AgentesMixin):
                 db.execute("ALTER TABLE oauth_clientes ADD COLUMN aprovado_em TEXT")
                 db.execute("ALTER TABLE oauth_clientes ADD COLUMN aprovado_por TEXT")
 
+            # v0.10: empresas licenciadas; a informação fica ligada a uma delas (CNPJ).
+            db.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS empresas (
+                    cnpj TEXT PRIMARY KEY,       -- 14 dígitos, sem pontuação
+                    razao_social TEXT NOT NULL,
+                    apelido TEXT,                -- nome curto que os agentes podem usar (ex.: mata-redonda)
+                    ativa INTEGER NOT NULL DEFAULT 1,
+                    criada_em TEXT NOT NULL
+                );
+                """
+            )
+            if "empresa" not in {r[1] for r in db.execute("PRAGMA table_info(documentos)")}:
+                db.execute("ALTER TABLE documentos ADD COLUMN empresa TEXT")
+            db.execute("CREATE INDEX IF NOT EXISTS documentos_empresa ON documentos(empresa)")
+
             self._criar_esquema_agentes(db)
 
             modelo = self._meta("modelo")
@@ -377,6 +395,7 @@ class Base(AgentesMixin):
         status: str = STATUS_APROVADO,
         autor: str | None = None,
         tags: list[str] | None = None,
+        empresa: str | None = None,
     ) -> tuple[int, bool]:
         """Insere ou atualiza um documento. Devolve (id, mudou).
 
@@ -389,7 +408,8 @@ class Base(AgentesMixin):
         cofre = normalizar(cofre) or COFRE_PADRAO
         setor, atribuicao = normalizar(setor), normalizar(atribuicao)
         self._guardar_rotulos(rotulos)
-        h = hash_texto(json.dumps([conteudo, cofre, setor, atribuicao]))
+        empresa = so_digitos(empresa) or None  # já resolvida por resolver_empresa
+        h = hash_texto(json.dumps([conteudo, cofre, setor, atribuicao] + ([empresa] if empresa else [])))
         atual = next(iter(self._ler("SELECT id, hash FROM documentos WHERE caminho=?", (caminho,))), None)
         if atual and atual["hash"] == h:
             return atual["id"], False
@@ -398,19 +418,19 @@ class Base(AgentesMixin):
         agora = _agora()
         with self._lock_escrita, self._escrita as db:
             atual = db.execute("SELECT id FROM documentos WHERE caminho=?", (caminho,)).fetchone()
-            valores = (titulo, cofre, setor, atribuicao, origem, status, autor, json.dumps(tags or []), h, conteudo)
+            valores = (titulo, cofre, setor, atribuicao, origem, status, autor, json.dumps(tags or []), h, conteudo, empresa)
             if atual:
                 doc_id = atual["id"]
                 self._apagar_trechos(doc_id)
                 db.execute(
                     "UPDATE documentos SET titulo=?, cofre=?, setor=?, atribuicao=?, origem=?, status=?, autor=?, "
-                    "tags=?, hash=?, conteudo=?, atualizado_em=? WHERE id=?",
+                    "tags=?, hash=?, conteudo=?, empresa=?, atualizado_em=? WHERE id=?",
                     (*valores, agora, doc_id),
                 )
             else:
                 cur = db.execute(
                     "INSERT INTO documentos(titulo, cofre, setor, atribuicao, origem, status, autor, tags, hash, "
-                    "conteudo, caminho, criado_em, atualizado_em) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "conteudo, empresa, caminho, criado_em, atualizado_em) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (*valores, caminho, agora, agora),
                 )
                 doc_id = cur.lastrowid
@@ -426,6 +446,70 @@ class Base(AgentesMixin):
                     (tid, sqlite_vec.serialize_float32(v), cofre),
                 )
             return doc_id, True
+
+    # ------------------------------------------------------------------ empresas licenciadas (v0.10)
+    @staticmethod
+    def _empresa_dict(r: sqlite3.Row) -> dict:
+        return {"cnpj": r["cnpj"], "cnpj_formatado": formatar_cnpj(r["cnpj"]), "razao_social": r["razao_social"],
+                "apelido": r["apelido"], "ativa": bool(r["ativa"]), "criada_em": r["criada_em"]}
+
+    def empresas(self, so_ativas: bool = False) -> list[dict]:
+        sql = "SELECT * FROM empresas" + (" WHERE ativa=1" if so_ativas else "") + " ORDER BY razao_social"
+        return [self._empresa_dict(r) for r in self._ler(sql)]
+
+    def salvar_empresa(self, cnpj: str, razao_social: str, apelido: str | None = None, ativa: bool = True) -> dict:
+        """Cadastra ou atualiza uma empresa licenciada. Recusa CNPJ com dígito verificador errado."""
+        d = so_digitos(cnpj)
+        if not cnpj_valido(d):
+            raise ValueError(f"CNPJ inválido: {cnpj}")
+        razao_social = razao_social.strip()
+        if len(razao_social) < 3:
+            raise ValueError("Informe a razão social")
+        apelido = normalizar(apelido) if apelido else None
+        with self._lock_escrita, self._escrita as db:
+            if apelido:
+                outro = db.execute("SELECT cnpj FROM empresas WHERE apelido=? AND cnpj<>?", (apelido, d)).fetchone()
+                if outro:
+                    raise ValueError(f"O apelido '{apelido}' já é de outra empresa")
+            db.execute(
+                "INSERT INTO empresas(cnpj, razao_social, apelido, ativa, criada_em) VALUES (?,?,?,?,?) "
+                "ON CONFLICT(cnpj) DO UPDATE SET razao_social=excluded.razao_social, apelido=excluded.apelido, "
+                "ativa=excluded.ativa",
+                (d, razao_social, apelido, 1 if ativa else 0, _agora()),
+            )
+        return self.empresa(d)  # type: ignore[return-value]
+
+    def empresa(self, chave: str | None) -> dict | None:
+        """Acha uma empresa ATIVA por CNPJ (com ou sem pontuação), razão social ou apelido."""
+        if not chave or not str(chave).strip():
+            return None
+        d = so_digitos(chave)
+        if len(d) == 14:
+            r = next(iter(self._ler("SELECT * FROM empresas WHERE cnpj=?", (d,))), None)
+            return self._empresa_dict(r) if r else None
+        n = normalizar(chave)
+        for r in self._ler("SELECT * FROM empresas WHERE ativa=1"):
+            if n and (n == r["apelido"] or n == normalizar(r["razao_social"])):
+                return self._empresa_dict(r)
+        return None
+
+    def desativar_empresa(self, cnpj: str) -> bool:
+        with self._lock_escrita, self._escrita as db:
+            return db.execute("UPDATE empresas SET ativa=0 WHERE cnpj=? AND ativa=1", (so_digitos(cnpj),)).rowcount > 0
+
+    def resolver_empresa(self, empresa: str | None, *, cofre: str | None, setor: str | None = None,
+                         isentos: Iterable[str] = ("comercial",), contato: str = "") -> str | None:
+        """Decide a empresa de uma informação que vai entrar na base. Devolve o CNPJ (ou None) ou levanta
+        EmpresaNaoLicenciada com a mensagem de licença. Regras em empresas.py."""
+        achada = self.empresa(empresa)
+        if achada and achada["ativa"]:
+            return achada["cnpj"]
+        isentos = {normalizar(i) for i in isentos}
+        if normalizar(cofre) in isentos or (setor and normalizar(setor) in isentos):
+            return None  # vendedores nunca são bloqueados
+        if not self._ler("SELECT 1 FROM empresas LIMIT 1"):
+            return None  # cadastro vazio: regra desligada
+        raise EmpresaNaoLicenciada(mensagem_licenca(contato))
 
     def _guardar_rotulos(self, pares: Iterable[tuple[str, str | None]]) -> None:
         """Guarda o nome de exibição quando a equipe escreveu algo além do slug
@@ -587,6 +671,7 @@ class Base(AgentesMixin):
             criado_em=r["criado_em"],
             atualizado_em=r["atualizado_em"],
             trechos=r["n"],
+            empresa=r["empresa"],
         )
 
     def listar(

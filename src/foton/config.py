@@ -185,6 +185,10 @@ class Config:
     # Arquivo YAML com cofres > setores > atribuições declarados (ver
     # deploy/estrutura.exemplo.yaml). Opcional.
     estrutura: Path | None = None
+    # Empresas licenciadas (v0.10). Contato mostrado na mensagem "Esta empresa não foi licenciada..." e
+    # áreas isentas da regra (vendedores nunca são bloqueados). O cadastro fica no banco: foton empresa.
+    licenca_contato: str = ""
+    empresas_isentos: list[str] = field(default_factory=lambda: ["comercial"])
     # Cookie só por HTTPS (desligue apenas em teste local sem HTTPS).
     cookie_seguro: bool = True
 
@@ -224,6 +228,8 @@ class Config:
             modelo_offline=_bool(e.get("FOTON_MODELO_OFFLINE"), False),
             url_publica=e.get("FOTON_URL_PUBLICA", ""),
             cofres_previstos=_lista(e.get("FOTON_COFRES_PREVISTOS")) or ["administrativo", "comercial", "diretoria"],
+            licenca_contato=e.get("FOTON_LICENCA_CONTATO", ""),
+            empresas_isentos=_lista(e.get("FOTON_EMPRESAS_ISENTOS")) if e.get("FOTON_EMPRESAS_ISENTOS") is not None else ["comercial"],
             cookie_seguro=_bool(e.get("FOTON_COOKIE_SEGURO"), True),
             estrutura=Path(e["FOTON_ESTRUTURA"]) if e.get("FOTON_ESTRUTURA") else None,
         )

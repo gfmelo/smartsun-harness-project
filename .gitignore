@@ -9,3 +9,5 @@ dados/
 /conhecimento/**
 !/conhecimento/**/
 !/conhecimento/**/_LEIA-ME.md
+# regra do cofre Administrativo, sem dados de empresas (publicável)
+!/conhecimento/administrativo/regra-empresas-licenciadas.md
